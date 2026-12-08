@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111915">
+  <title>НГ игра — панель ведущего</title>
+  <link rel="icon" href="./assets/original.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="launch-page" class="shell launch-page">
+    <h1>НГ игра<span>.</span></h1>
+    <p>Панель ведущего работает через локальный сервер.</p>
+    <a class="button primary" href="http://localhost:4173/">Открыть игру</a>
+    <p>Если игра не открывается, запустите <code>node server.mjs</code> в папке проекта.</p>
+  </main>
+
+  <div id="game" hidden>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span> НГ игра <span class="brand-role">Панель ведущего</span></div>
+      <nav aria-label="Управление игрой">
+        <button id="library" class="button outline" type="button">Карточки</button>
+        <button id="demo" class="button subtle" type="button">▷ <span>Демо-раунд</span></button>
+        <button id="settings" class="button outline" type="button"><span aria-hidden="true">⚙</span> Настройки</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <p id="round-name" class="eyebrow"><span aria-hidden="true">✦</span> Раунд 01</p>
+        <h1>Опиши картинку<span>.</span></h1>
+        <p class="intro-text">Объясни, что видишь, без запретных слов. ИИ попробует повторить кадр.</p>
+      </div>
+      <button id="connection" class="connection" type="button"><span class="led"></span><span id="connection-label">Проверяем Codex и Whisper</span></button>
+    </div>
+
+    <div class="layout">
+      <div class="play-column">
+        <div class="comparison">
+          <section class="panel picture-panel" aria-labelledby="original-title">
+            <header class="panel-heading">
+              <h2 id="original-title"><span class="heading-mark" aria-hidden="true">▧</span> Оригинал</h2>
+            </header>
+            <div class="picture">
+              <img id="target" alt="Картинка для описания" hidden>
+              <div id="covered-picture" class="covered-picture">
+                <span>Откроется на старте</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel picture-panel" aria-labelledby="result-title">
+            <header class="panel-heading">
+              <h2 id="result-title"><span class="heading-mark" aria-hidden="true">✧</span> Картинка ИИ</h2>
+              <span id="result-tag" class="result-tag" hidden>Демо</span>
+            </header>
+            <div class="picture result-picture">
+              <img id="generated" alt="Картинка, сгенерированная из описания игрока" hidden>
+              <div id="result-placeholder" class="placeholder">
+                <span id="result-symbol" class="picture-sparkle" aria-hidden="true">✧</span>
+                <strong id="placeholder-title">Ждём описание</strong>
+                <span id="placeholder-caption">После хода здесь появится картинка ИИ</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel taboo-panel" aria-labelledby="taboo-title">
+          <header class="panel-heading">
+            <h2 id="taboo-title"><span class="heading-mark red" aria-hidden="true">⊘</span> Запрещённые слова</h2>
+          </header>
+          <div id="taboo-words" class="word-list"></div>
+          <div class="penalty-rules" aria-label="Правила штрафов">
+            <p><strong id="penalty-rate">−15 очков</strong> <span id="penalty-explanation">за каждое разное слово · повторы считаются один раз</span></p>
+            <p id="full-list-rule">Весь список произнесён → <strong>0 очков за ход</strong></p>
+          </div>
+          <p id="violation" class="violation" hidden></p>
+        </section>
+
+        <section id="timed-text" class="panel transcript-panel" aria-labelledby="timed-text-title" hidden>
+          <h2 id="timed-text-title">Ответ текстом</h2>
+          <label class="sr-only" for="timed-description">Описание в ходе игрока</label>
+          <textarea id="timed-description" rows="3" maxlength="2500" placeholder="Опишите сюжет, детали и расположение объектов…"></textarea>
+        </section>
+
+        <section id="transcript-panel" class="panel transcript-panel" aria-labelledby="transcript-title" hidden>
+          <header class="panel-heading">
+            <h2 id="transcript-title">Описание игрока</h2>
+            <button id="edit-transcript" class="button tiny" type="button">Исправить текст</button>
+          </header>
+          <p id="transcript"></p>
+        </section>
+
+        <section id="evaluation" class="panel evaluation" aria-labelledby="evaluation-title" hidden>
+          <header class="panel-heading">
+            <h2 id="evaluation-title"><span class="heading-mark" aria-hidden="true">✦</span> Сходство</h2>
+            <strong id="score"></strong>
+          </header>
+          <div id="metrics" class="metrics"></div>
+          <p id="verdict"></p>
+          <details id="transcript-details">
+            <summary>Промпт и данные оценки</summary>
+            <h3>Промпт</h3>
+            <p id="prompt"></p>
+            <p id="judge-meta" class="judge-meta" hidden></p>
+          </details>
+        </section>
+      </div>
+
+      <aside class="control-column" aria-label="Управление раундом и турнир">
+        <section class="panel control-panel" aria-labelledby="control-title">
+          <header class="panel-heading">
+            <h2 id="control-title">Ход игрока</h2>
+            <button id="edit-duration" class="button tiny" type="button">20 сек</button>
+          </header>
+          <label class="sr-only" for="player">Текущий игрок</label>
+          <select id="player"></select>
+          <div id="clock" class="clock">
+            <div class="clock-face">
+              <span id="seconds" class="seconds">20</span>
+              <span id="timer-label" class="timer-label">До старта</span>
+            </div>
+          </div>
+          <div id="processing-progress" class="processing-progress" hidden>
+            <div class="processing-heading">
+              <strong id="processing-name"></strong>
+              <span id="processing-percent" class="processing-percent" aria-hidden="true"></span>
+            </div>
+            <progress id="processing-bar" aria-label="Прогресс обработки хода" aria-describedby="processing-count" value="0" max="4"></progress>
+            <p id="processing-count"></p>
+            <p id="processing-time" class="processing-time"></p>
+          </div>
+          <div class="round-actions">
+            <button id="start" type="button" class="button primary"><span class="button-icon" aria-hidden="true">▶</span> <span id="start-label">Запустить раунд</span></button>
+            <button id="stop-generation" type="button" class="button stop-generation" hidden><span class="button-icon" aria-hidden="true">■</span> <span id="stop-generation-label">Остановить генерацию</span></button>
+            <button id="manual" type="button" class="button subtle">Ввести текстом</button>
+            <button id="fallback-image" type="button" class="button subtle" hidden>Загрузить готовую картинку</button>
+            <input id="result-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+            <button id="new-turn" type="button" class="button subtle" hidden>Начать новый ход</button>
+          </div>
+          <p id="round-audio-source" class="deck-status"></p>
+          <p id="deck-status" class="deck-status"></p>
+          <p id="round-error" class="inline-error" role="alert" hidden></p>
+        </section>
+
+        <section class="panel standings" aria-labelledby="standings-title">
+          <header class="panel-heading">
+            <h2 id="standings-title"><span class="heading-mark" aria-hidden="true">♜</span> Турнир</h2>
+            <button id="edit-players" class="button tiny" type="button">Участники <span id="player-count">0</span></button>
+          </header>
+          <p id="empty-ranking" class="empty-ranking">Добавьте имена, чтобы начать турнир.</p>
+          <table id="ranking" hidden>
+            <thead><tr><th scope="col">#</th><th scope="col">Игрок</th><th scope="col" title="Сходство в последнем ходе">Сходство</th><th scope="col">Ходы</th><th scope="col">Очки</th></tr></thead>
+            <tbody id="rank-rows"></tbody>
+          </table>
+          <button id="open-history" type="button" class="button tiny history-button" hidden>История ходов</button>
+        </section>
+      </aside>
+    </div>
+    <p id="announcement" class="sr-only" role="status"></p>
+  </main>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <div class="dialog-heading">
+        <h2 id="settings-title">Настройки</h2>
+        <button id="close-settings" class="button icon" type="button" aria-label="Закрыть настройки">×</button>
+      </div>
+      <div class="fields">
+        <label for="names">Участники</label>
+        <small>По одному имени на строку. До 30 участников.</small>
+        <textarea id="names" rows="4" placeholder="Маша&#10;Саша&#10;Дима" maxlength="1800"></textarea>
+        <label for="duration">Длительность хода, сек.</label>
+        <input id="duration" type="number" min="5" max="120" required>
+        <label for="audio-source">Источник звука</label>
+        <div class="audio-source-field">
+          <select id="audio-source"><option value="">Микрофон</option></select>
+          <button id="refresh-audio-apps" type="button" class="button tiny">Обновить</button>
+        </div>
+        <small id="audio-source-status">Чтобы записать звук программы, запустите её и выберите здесь.</small>
+        <label class="checkbox-field">
+          <input id="zero-when-all-words" type="checkbox" checked>
+          <span>Все запретные слова → 0 очков за ход</span>
+        </label>
+        <div class="engine-status">
+          <div>
+            <h3>Codex и Whisper</h3>
+            <small id="engine-status">Проверяем доступность</small>
+          </div>
+          <button id="check-local" type="button" class="button tiny">Проверить</button>
+        </div>
+        <p id="settings-message" class="settings-message" role="status" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="reset-score" type="button" class="button subtle danger">Начать турнир заново</button>
+        <button type="submit" class="button primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="library-dialog" class="wide-dialog" aria-labelledby="library-title">
+    <div class="dialog-heading">
+      <h2 id="library-title">Библиотека карточек</h2>
+      <button id="close-library" type="button" class="button icon" aria-label="Закрыть библиотеку">×</button>
+    </div>
+    <div class="library-body">
+      <section aria-label="Карточки в библиотеке">
+        <div class="library-toolbar">
+          <p id="library-summary"></p>
+          <button id="add-card" type="button" class="button outline">Добавить карточку</button>
+        </div>
+        <ul id="library-cards" class="library-cards"></ul>
+      </section>
+      <form id="card-form" class="card-form fields" hidden>
+        <h3 id="card-form-title">Новая карточка</h3>
+        <img id="card-preview" alt="Предпросмотр карточки" hidden>
+        <label for="card-image">Картинка</label>
+        <input id="card-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+        <label for="card-name">Название</label>
+        <input id="card-name" maxlength="70" required placeholder="Например, Снеговик на кухне">
+        <label for="card-words">Запрещённые слова</label>
+        <small>Через запятую или с новой строки. За каждое разное слово списывается 15 очков. Склонения, уменьшительные формы и повторы одного слова считаются вместе.</small>
+        <textarea id="card-words" rows="3" maxlength="600" placeholder="снеговик, блины, сковорода"></textarea>
+        <p id="card-message" class="inline-error" role="status" hidden></p>
+        <div class="card-actions">
+          <button id="delete-card" type="button" class="button subtle danger" hidden>Удалить</button>
+          <button id="cancel-card" type="button" class="button subtle">Отмена</button>
+          <button id="save-card" type="submit" class="button primary">Сохранить карточку</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="history-dialog" class="wide-dialog" aria-labelledby="history-title">
+    <div class="dialog-heading">
+      <h2 id="history-title">История ходов</h2>
+      <button id="close-history" type="button" class="button icon" aria-label="Закрыть историю">×</button>
+    </div>
+    <div id="history-list" class="history-list"></div>
+  </dialog>
+
+  <dialog id="text-dialog" aria-labelledby="text-title">
+    <form id="text-form">
+      <div class="dialog-heading">
+        <h2 id="text-title">Описание картинки</h2>
+        <button id="close-text" class="button icon" type="button" aria-label="Закрыть ввод описания">×</button>
+      </div>
+      <div class="fields">
+        <label for="description">Что видно на оригинале?</label>
+        <small id="description-hint" hidden>Уточните, как игрок описал картинку. Если он не успел её описать, можно начать новый ход.</small>
+        <textarea id="description" rows="5" required maxlength="2500" placeholder="Опишите сюжет, детали и расположение объектов…"></textarea>
+      </div>
+      <div class="dialog-actions"><button type="submit" class="button primary">Генерировать</button></div>
+    </form>
+  </dialog>
+  </div>
+</body>
+</html>
