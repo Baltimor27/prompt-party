@@ -182,6 +182,15 @@ function unplayedCards() {
   return state.cards.filter(card => !dealt.has(card.id));
 }
 
+// У старых карточек поля active нет: такие карточки участвуют в игре.
+function isCardActive(card) {
+  return card.active !== false;
+}
+
+function playableCards() {
+  return unplayedCards().filter(isCardActive);
+}
+
 function restoreSavedGame(saved) {
   const restored = { ...state, ...saved };
   if (!Array.isArray(saved.cards)) {
@@ -216,30 +225,169 @@ function restoreSavedGame(saved) {
   return restored;
 }
 
-function renderRanking() {
-  const totals = new Map(state.players.map(player => [player.id, { ...player, points: 0, turns: 0 }]));
+function plural(count, one, few, many) {
+  const tens = Math.abs(count) % 100;
+  const units = tens % 10;
+  if (tens > 10 && tens < 20) return many;
+  if (units === 1) return one;
+  if (units > 1 && units < 5) return few;
+  return many;
+}
+
+function pointsWord(count) {
+  return plural(count, 'очко', 'очка', 'очков');
+}
+
+function node(tag, className = '', ...children) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  element.append(...children.filter(child => child !== null && child !== undefined));
+  return element;
+}
+
+// Турнирная таблица: очки берутся из сохранённых попыток, правило начисления не пересчитывается.
+function tournamentStandings() {
+  const totals = new Map(state.players.map(player => [player.id, { ...player, points: 0, words: 0, turns: [] }]));
   for (const attempt of state.attempts) {
     const player = totals.get(attempt.playerId);
-    if (player) {
-      player.points += attempt.points;
-      player.turns++;
-      player.lastScore = attempt.score;
-    }
+    if (!player) continue;
+    const words = distinctForbiddenWords(attempt.violations || []).size;
+    player.points += attempt.points;
+    player.words += words;
+    player.turns.push({
+      number: player.turns.length + 1,
+      points: attempt.points,
+      score: attempt.score,
+      words,
+      allWordsSpoken: attempt.allWordsSpoken === true,
+      cardName: attempt.cardName,
+    });
   }
-  const ranking = [...totals.values()].sort((a, b) => b.points - a.points || Number(b.turns > 0) - Number(a.turns > 0) || a.name.localeCompare(b.name, 'ru'));
+  const ranking = [...totals.values()].map(player => {
+    const scores = player.turns.map(turn => turn.score).filter(Number.isFinite);
+    const average = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;
+    return { ...player, average };
+  }).sort((a, b) => b.points - a.points ||
+    Number(b.turns.length > 0) - Number(a.turns.length > 0) ||
+    a.name.localeCompare(b.name, 'ru'));
   let place = 1;
-  $('rank-rows').replaceChildren(...ranking.map((player, index) => {
+  ranking.forEach((player, index) => {
     if (index && player.points !== ranking[index - 1].points) place = index + 1;
-    const row = document.createElement('tr');
-    row.append(
-      build(player.turns ? place : '—', 'td'),
-      build(player.name, 'td'),
-      build(Number.isInteger(player.lastScore) ? player.lastScore + '%' : '—', 'td'),
-      build(player.turns, 'td'),
-      build(player.points, 'td'),
-    );
+    player.place = player.turns.length ? place : null;
+  });
+  return ranking;
+}
+
+function turnSummary(turn) {
+  return (Number.isFinite(turn.score) ? turn.score + '%' : '—') + (turn.words ? ' · −' + turn.words + ' сл.' : '');
+}
+
+function turnDescription(turn) {
+  return 'Ход ' + turn.number + ' — ' + turn.points + ' ' + pointsWord(turn.points) +
+    (Number.isFinite(turn.score) ? ', сходство ' + turn.score + '%' : '') +
+    ', запретных слов: ' + turn.words +
+    (turn.allWordsSpoken ? ', прозвучал весь список' : '') +
+    (turn.cardName ? ' · ' + turn.cardName : '');
+}
+
+function placeBadge(player) {
+  const badge = build(player.place ?? '—', 'span', 'rank-place');
+  if (player.place && player.place <= 3) badge.classList.add('medal-' + player.place);
+  badge.setAttribute('aria-label', player.place ? player.place + ' место' : 'ещё без места');
+  return badge;
+}
+
+function similarityMeter(value) {
+  const meter = node('span', 'similarity-meter');
+  meter.style.setProperty('--value', (value ?? 0) + '%');
+  meter.setAttribute('aria-hidden', 'true');
+  return meter;
+}
+
+function playerName(player, currentId) {
+  return node('span', 'rank-name', build(player.name, 'strong'),
+    player.id === currentId ? build('ходит', 'span', 'current-tag') : null);
+}
+
+function renderRankCard(player, currentId) {
+  const card = node('li', 'rank-card');
+  const played = player.turns.length > 0;
+  card.classList.toggle('leader', player.place === 1);
+  card.classList.toggle('current', player.id === currentId);
+  card.classList.toggle('waiting', !played);
+  const total = node('span', 'rank-total', build(player.points, 'strong'), build(pointsWord(player.points), 'small'));
+  card.append(node('div', 'rank-head', placeBadge(player), playerName(player, currentId), total));
+  if (!played) {
+    card.append(build('Ещё не ходил', 'p', 'rank-waiting'));
+    return card;
+  }
+  const words = build(player.words ? 'Запретных: ' + player.words : 'Без запретных', 'span', 'rank-words');
+  words.classList.toggle('has-words', player.words > 0);
+  card.append(node('div', 'rank-stats',
+    similarityMeter(player.average),
+    build('Сходство ' + player.average + '%', 'span', 'rank-average'),
+    words,
+  ));
+  card.append(node('ol', 'turn-chips', ...player.turns.map(turn => {
+    const chip = node('li', 'turn-chip', build('Ход ' + turn.number, 'span'), build(turn.points, 'strong'), build(turnSummary(turn), 'small'));
+    chip.classList.toggle('penalized', turn.words > 0);
+    chip.title = turnDescription(turn);
+    chip.setAttribute('aria-label', turnDescription(turn));
+    return chip;
+  })));
+  return card;
+}
+
+function renderScoreboard(ranking, currentId) {
+  const columns = Math.max(0, ...ranking.map(player => player.turns.length));
+  const head = node('tr', '',
+    build('Место', 'th', 'place-column'),
+    build('Участник', 'th', 'player-column'),
+    ...Array.from({ length: columns }, (_, index) => build('Ход ' + (index + 1), 'th', 'turn-cell')),
+    build('Сходство', 'th', 'average-column'),
+    build('Запретные', 'th', 'words-column'),
+    build('Итого', 'th', 'total-column'),
+  );
+  head.querySelectorAll('th').forEach(cell => cell.setAttribute('scope', 'col'));
+  const rows = ranking.map(player => {
+    const row = node('tr');
+    row.classList.toggle('leader', player.place === 1);
+    row.classList.toggle('current', player.id === currentId);
+    row.classList.toggle('waiting', !player.turns.length);
+    const name = node('th', 'player-column', playerName(player, currentId));
+    name.scope = 'row';
+    const turns = Array.from({ length: columns }, (_, index) => {
+      const turn = player.turns[index];
+      if (!turn) return build('—', 'td', 'turn-cell empty');
+      const cell = node('td', 'turn-cell', build(turn.points, 'strong'), build(turnSummary(turn), 'small'));
+      cell.classList.toggle('penalized', turn.words > 0);
+      cell.title = turnDescription(turn);
+      return cell;
+    });
+    const average = player.average === null ? build('—', 'td', 'average-column')
+      : node('td', 'average-column', build(player.average + '%', 'strong'), similarityMeter(player.average));
+    const words = build(player.turns.length ? player.words : '—', 'td', 'words-column');
+    words.classList.toggle('has-words', player.words > 0);
+    const total = node('td', 'total-column', build(player.points, 'strong'), build(pointsWord(player.points), 'small'));
+    row.append(node('td', 'place-column', placeBadge(player)), name, ...turns, average, words, total);
     return row;
-  }));
+  });
+  $('scoreboard-table').replaceChildren(node('thead', '', head), node('tbody', '', ...rows));
+  const played = ranking.reduce((sum, player) => sum + player.turns.length, 0);
+  $('scoreboard-summary').textContent = ranking.length + ' ' + plural(ranking.length, 'участник', 'участника', 'участников') +
+    ' · ' + played + ' ' + plural(played, 'ход', 'хода', 'ходов');
+  $('scoreboard-empty').textContent = ranking.length
+    ? 'Ходов пока нет. Таблица заполнится после первого хода.'
+    : 'Добавьте участников, чтобы начать турнир.';
+  $('scoreboard-empty').hidden = played > 0;
+  $('scoreboard-table').hidden = !ranking.length;
+}
+
+function renderRanking() {
+  const ranking = tournamentStandings();
+  const currentId = state.playerId;
+  $('ranking').replaceChildren(...ranking.map(player => renderRankCard(player, currentId)));
+  renderScoreboard(ranking, currentId);
   $('player-count').textContent = state.players.length;
   $('empty-ranking').hidden = ranking.length > 0;
   $('ranking').hidden = !ranking.length;
@@ -390,7 +538,7 @@ function render() {
     failed: needsDescription ? 'Проверить расшифровку' : retry ? 'Повторить шаг' : 'Ввести текстом',
   })[phase] || (busy() ? stages[phase][1] : 'Запустить раунд');
   $('round-audio-source').textContent = 'Источник звука: ' + (state.audioApp?.name || 'микрофон');
-  $('deck-status').textContent = 'Карточек осталось: ' + unplayedCards().length + ' из ' + state.cards.length;
+  $('deck-status').textContent = 'Карточек осталось: ' + playableCards().length + ' из ' + state.cards.filter(isCardActive).length;
   renderError();
   renderClock();
   renderProcessingProgress();
@@ -426,9 +574,11 @@ function nextCard() {
     notice(keyNeeded(openRouterSteps()));
     return false;
   }
-  const available = unplayedCards();
+  const available = playableCards();
   if (!available.length) {
-    transition('ready', 'Свободные карточки закончились. Добавьте карточку в библиотеку или начните новый турнир.');
+    transition('ready', unplayedCards().length
+      ? 'Все невыданные карточки выключены. Включите карточки в библиотеке.'
+      : 'Свободные карточки закончились. Добавьте карточку в библиотеку или начните новый турнир.');
     return null;
   }
   return available[Math.floor(Math.random() * available.length)];
@@ -1012,27 +1162,209 @@ function cardNotice(message = '') {
   $('card-message').hidden = !message;
 }
 
+// Библиотека карточек: порядок state.cards сохраняется в IndexedDB.
+// Выдача на ход остаётся случайной среди включённых невыданных карточек.
+let draggedCardId = null;
+let viewerIndex = -1;
+
+function updateLibrary(focusSelector) {
+  save();
+  renderLibrary();
+  render();
+  if (viewerIndex >= 0) renderCardViewer();
+  if (focusSelector) $('library-cards').querySelector(focusSelector)?.focus();
+}
+
+function setCardActive(card, active) {
+  if (active) delete card.active;
+  else card.active = false;
+}
+
+function moveCard(from, to) {
+  if (from === to || from < 0 || to < 0 || from >= state.cards.length || to >= state.cards.length) return false;
+  const [card] = state.cards.splice(from, 1);
+  state.cards.splice(to, 0, card);
+  return true;
+}
+
+function libraryButton(label, className, ariaLabel, onClick) {
+  const button = build(label, 'button', className);
+  button.type = 'button';
+  if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
+  button.addEventListener('click', onClick);
+  return button;
+}
+
 function renderLibrary() {
   const dealt = new Set(state.dealtCardIds);
-  $('library-summary').textContent = 'Доступно ' + unplayedCards().length + ' из ' + state.cards.length;
-  $('library-cards').replaceChildren(...state.cards.map(card => {
-    const item = build('', 'li', 'library-card');
-    const preview = document.createElement('img');
-    preview.src = card.target;
-    preview.alt = '';
+  const total = state.cards.length;
+  const active = state.cards.filter(isCardActive).length;
+  $('library-summary').textContent = 'Активно ' + active + ' из ' + total + ' · к выдаче ' + playableCards().length;
+  $('enable-all-cards').disabled = active === total;
+  $('disable-all-cards').disabled = active === 0;
+  $('library-cards').replaceChildren(...state.cards.map((card, index) => {
+    const enabled = isCardActive(card);
+    const item = build('', 'li', 'library-card' + (enabled ? '' : ' is-off'));
+    item.draggable = true;
+    item.dataset.cardId = card.id;
+    item.addEventListener('dragstart', event => {
+      draggedCardId = card.id;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', card.id);
+      item.classList.add('is-dragging');
+    });
+    item.addEventListener('dragend', () => {
+      draggedCardId = null;
+      $('library-cards').querySelectorAll('.drop-before, .drop-after, .is-dragging')
+        .forEach(element => element.classList.remove('drop-before', 'drop-after', 'is-dragging'));
+    });
+    item.addEventListener('dragover', event => {
+      if (!draggedCardId || draggedCardId === card.id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const box = item.getBoundingClientRect();
+      const after = event.clientY > box.top + box.height / 2;
+      item.classList.toggle('drop-after', after);
+      item.classList.toggle('drop-before', !after);
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drop-before', 'drop-after'));
+    item.addEventListener('drop', event => {
+      event.preventDefault();
+      const after = item.classList.contains('drop-after');
+      item.classList.remove('drop-before', 'drop-after');
+      const from = state.cards.findIndex(entry => entry.id === draggedCardId);
+      draggedCardId = null;
+      if (from < 0) return;
+      let to = state.cards.findIndex(entry => entry.id === card.id) + (after ? 1 : 0);
+      if (from < to) to -= 1;
+      if (moveCard(from, to)) updateLibrary();
+    });
+
+    const handle = build('⋮⋮', 'span', 'library-card-handle');
+    handle.setAttribute('aria-hidden', 'true');
+    handle.title = 'Перетащите, чтобы изменить порядок';
+
+    const preview = libraryButton('', 'library-card-preview', 'Открыть карточку «' + card.name + '» крупно', () => openCardViewer(index));
+    const image = document.createElement('img');
+    image.src = card.target;
+    image.alt = '';
+    image.draggable = false;
+    preview.append(image);
+
     const info = build('', 'div', 'library-card-info');
-    const name = build(card.name, 'strong');
-    const words = build(card.words.join(' · ') || 'Без запрещённых слов', 'p');
-    info.append(name, words);
+    info.append(build((index + 1) + '. ' + card.name, 'strong'), build(card.words.join(' · ') || 'Без запрещённых слов', 'p'));
     if (dealt.has(card.id)) info.append(build('Уже сыграна', 'small'));
-    const edit = build('Изменить', 'button', 'button tiny');
-    edit.type = 'button';
-    edit.setAttribute('aria-label', 'Изменить карточку «' + card.name + '»');
-    edit.addEventListener('click', () => showCardEditor(card));
-    item.append(preview, info, edit);
+    else if (!enabled) info.append(build('Выключена, не выдаётся', 'small', 'library-card-off'));
+
+    const toggle = build('', 'label', 'library-card-toggle');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = enabled;
+    checkbox.dataset.toggle = card.id;
+    checkbox.setAttribute('aria-label', 'Карточка «' + card.name + '» участвует в игре');
+    checkbox.addEventListener('change', () => {
+      setCardActive(card, checkbox.checked);
+      updateLibrary('[data-toggle="' + CSS.escape(card.id) + '"]');
+    });
+    toggle.append(checkbox, build('В игре'));
+
+    const order = build('', 'div', 'library-card-order');
+    const up = libraryButton('↑', 'button tiny', 'Поднять карточку «' + card.name + '»', () => {
+      if (moveCard(index, index - 1)) updateLibrary('[data-move="up"][data-card="' + CSS.escape(card.id) + '"]');
+    });
+    const down = libraryButton('↓', 'button tiny', 'Опустить карточку «' + card.name + '»', () => {
+      if (moveCard(index, index + 1)) updateLibrary('[data-move="down"][data-card="' + CSS.escape(card.id) + '"]');
+    });
+    up.dataset.move = 'up';
+    down.dataset.move = 'down';
+    up.dataset.card = down.dataset.card = card.id;
+    up.disabled = index === 0;
+    down.disabled = index === total - 1;
+    order.append(up, down);
+
+    const edit = libraryButton('Изменить', 'button tiny', 'Изменить карточку «' + card.name + '»', () => showCardEditor(card));
+    item.append(handle, preview, info, toggle, order, edit);
     return item;
   }));
 }
+
+function setAllCardsActive(active) {
+  state.cards.forEach(card => setCardActive(card, active));
+  updateLibrary();
+}
+
+function renderCardViewer() {
+  const card = state.cards[viewerIndex];
+  if (!card) {
+    $('card-viewer').close();
+    return;
+  }
+  const enabled = isCardActive(card);
+  $('card-viewer-title').textContent = card.name;
+  $('card-viewer-position').textContent = (viewerIndex + 1) + ' / ' + state.cards.length;
+  $('card-viewer-image').src = card.target;
+  $('card-viewer-image').alt = card.name;
+  $('card-viewer-image').classList.toggle('is-off', !enabled);
+  $('card-viewer-words').replaceChildren(...(card.words.length
+    ? card.words.map(word => build(word, 'li'))
+    : [build('Без запрещённых слов', 'li', 'is-empty')]));
+  $('card-viewer-active').checked = enabled;
+  $('card-viewer-status').textContent = state.dealtCardIds.includes(card.id) ? 'Уже сыграна' : enabled ? '' : 'Выключена, не выдаётся';
+  $('card-viewer-prev').disabled = $('card-viewer-next').disabled = state.cards.length < 2;
+}
+
+function openCardViewer(index) {
+  viewerIndex = index;
+  renderCardViewer();
+  if (!$('card-viewer').open) $('card-viewer').showModal();
+}
+
+function stepCardViewer(step) {
+  const count = state.cards.length;
+  if (count < 2) return;
+  viewerIndex = (viewerIndex + step + count) % count;
+  renderCardViewer();
+}
+
+$('enable-all-cards').addEventListener('click', () => setAllCardsActive(true));
+$('disable-all-cards').addEventListener('click', () => setAllCardsActive(false));
+$('card-viewer-prev').addEventListener('click', () => stepCardViewer(-1));
+$('card-viewer-next').addEventListener('click', () => stepCardViewer(1));
+$('card-viewer-close').addEventListener('click', () => $('card-viewer').close());
+$('card-viewer-active').addEventListener('change', () => {
+  const card = state.cards[viewerIndex];
+  if (!card) return;
+  setCardActive(card, $('card-viewer-active').checked);
+  updateLibrary();
+});
+$('card-viewer-edit').addEventListener('click', () => {
+  const card = state.cards[viewerIndex];
+  $('card-viewer').close();
+  if (card) showCardEditor(card);
+});
+$('card-viewer').addEventListener('click', event => {
+  if (event.target === $('card-viewer')) $('card-viewer').close();
+});
+$('card-viewer').addEventListener('keydown', event => {
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    stepCardViewer(-1);
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    stepCardViewer(1);
+  } else if (event.key === 'Escape') {
+    // Esc закрывает только просмотр, библиотека под ним остаётся открытой.
+    event.preventDefault();
+    $('card-viewer').close();
+  }
+});
+$('library-dialog').addEventListener('cancel', event => {
+  if ($('card-viewer').open) event.preventDefault();
+});
+$('card-viewer').addEventListener('close', () => {
+  viewerIndex = -1;
+  $('card-viewer-image').removeAttribute('src');
+});
 
 function showCardEditor(card) {
   cardDraft = { id: card?.id, target: card?.target };
@@ -1102,8 +1434,9 @@ $('card-form').addEventListener('submit', event => {
   if (state.cards.some(card => card.id !== cardDraft.id && card.target === cardDraft.target)) {
     return cardNotice('Эта картинка уже есть в библиотеке.');
   }
-  const card = { ...cardDraft, id: cardDraft.id || crypto.randomUUID(), name, words };
-  const previous = state.cards.findIndex(item => item.id === card.id);
+  const previous = state.cards.findIndex(item => item.id === cardDraft.id);
+  // Сохраняем поля карточки, которых нет в форме, например флаг active.
+  const card = { ...state.cards[previous], ...cardDraft, id: cardDraft.id || crypto.randomUUID(), name, words };
   if (previous < 0) state.cards.push(card);
   else state.cards[previous] = card;
   storeLibrary();
@@ -1186,6 +1519,11 @@ $('open-history').addEventListener('click', () => {
   $('history-dialog').showModal();
 });
 $('close-history').addEventListener('click', () => $('history-dialog').close());
+$('open-scoreboard').addEventListener('click', () => {
+  renderRanking();
+  $('scoreboard-dialog').showModal();
+});
+$('close-scoreboard').addEventListener('click', () => $('scoreboard-dialog').close());
 
 $('fallback-image').addEventListener('click', () => $('result-file').click());
 $('result-file').addEventListener('change', async () => {

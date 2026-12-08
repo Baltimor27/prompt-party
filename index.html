@@ -153,12 +153,16 @@
             <h2 id="standings-title"><span class="heading-mark" aria-hidden="true">♜</span> Турнир</h2>
             <button id="edit-players" class="button tiny" type="button">Участники <span id="player-count">0</span></button>
           </header>
-          <p id="empty-ranking" class="empty-ranking">Добавьте имена, чтобы начать турнир.</p>
-          <table id="ranking" hidden>
-            <thead><tr><th scope="col">#</th><th scope="col">Игрок</th><th scope="col" title="Сходство в последнем ходе">Сходство</th><th scope="col">Ходы</th><th scope="col">Очки</th></tr></thead>
-            <tbody id="rank-rows"></tbody>
-          </table>
-          <button id="open-history" type="button" class="button tiny history-button" hidden>История ходов</button>
+          <div id="empty-ranking" class="empty-ranking">
+            <span class="empty-ranking-mark" aria-hidden="true">♛</span>
+            <strong>Турнир ещё не начался</strong>
+            <span>Добавьте участников — здесь появятся места, очки за каждый ход и сходство.</span>
+          </div>
+          <ol id="ranking" class="rank-list" aria-label="Рейтинг участников" hidden></ol>
+          <div class="standings-actions">
+            <button id="open-scoreboard" type="button" class="button tiny scoreboard-button"><span aria-hidden="true">⛶</span> Таблица на весь экран</button>
+            <button id="open-history" type="button" class="button tiny history-button" hidden>История ходов</button>
+          </div>
         </section>
       </aside>
     </div>
@@ -234,9 +238,14 @@
     <div class="library-body">
       <section aria-label="Карточки в библиотеке">
         <div class="library-toolbar">
-          <p id="library-summary"></p>
-          <button id="add-card" type="button" class="button outline">Добавить карточку</button>
+          <p id="library-summary" aria-live="polite"></p>
+          <div class="library-bulk">
+            <button id="enable-all-cards" type="button" class="button tiny">Включить все</button>
+            <button id="disable-all-cards" type="button" class="button tiny">Выключить все</button>
+            <button id="add-card" type="button" class="button outline">Добавить карточку</button>
+          </div>
         </div>
+        <p class="library-hint">Нажмите на картинку, чтобы открыть её крупно. Перетащите карточку или используйте ↑/↓, чтобы изменить порядок. Выключенные карточки не выдаются на ход.</p>
         <ul id="library-cards" class="library-cards"></ul>
       </section>
       <form id="card-form" class="card-form fields" hidden>
@@ -259,12 +268,48 @@
     </div>
   </dialog>
 
+  <dialog id="card-viewer" class="card-viewer" aria-labelledby="card-viewer-title">
+    <div class="card-viewer-inner">
+      <div class="dialog-heading">
+        <h2 id="card-viewer-title"></h2>
+        <span id="card-viewer-position" class="card-viewer-position"></span>
+        <button id="card-viewer-close" type="button" class="button icon" aria-label="Закрыть просмотр">×</button>
+      </div>
+      <div class="card-viewer-stage">
+        <button id="card-viewer-prev" type="button" class="button icon card-viewer-nav" aria-label="Предыдущая карточка">←</button>
+        <img id="card-viewer-image" alt="">
+        <button id="card-viewer-next" type="button" class="button icon card-viewer-nav" aria-label="Следующая карточка">→</button>
+      </div>
+      <div class="card-viewer-details">
+        <h3>Запрещённые слова</h3>
+        <ul id="card-viewer-words" class="card-viewer-words"></ul>
+        <div class="card-viewer-actions">
+          <label class="library-card-toggle"><input id="card-viewer-active" type="checkbox"> <span>В игре</span></label>
+          <small id="card-viewer-status"></small>
+          <button id="card-viewer-edit" type="button" class="button tiny">Изменить</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="history-dialog" class="wide-dialog" aria-labelledby="history-title">
     <div class="dialog-heading">
       <h2 id="history-title">История ходов</h2>
       <button id="close-history" type="button" class="button icon" aria-label="Закрыть историю">×</button>
     </div>
     <div id="history-list" class="history-list"></div>
+  </dialog>
+
+  <dialog id="scoreboard-dialog" class="scoreboard-dialog" aria-labelledby="scoreboard-title">
+    <div class="dialog-heading">
+      <h2 id="scoreboard-title"><span class="heading-mark" aria-hidden="true">♛</span> Таблица турнира</h2>
+      <span id="scoreboard-summary" class="scoreboard-summary"></span>
+      <button id="close-scoreboard" type="button" class="button icon" aria-label="Закрыть таблицу турнира">×</button>
+    </div>
+    <div class="scoreboard-body">
+      <p id="scoreboard-empty" class="scoreboard-empty" hidden></p>
+      <table id="scoreboard-table" class="scoreboard-table"></table>
+    </div>
   </dialog>
 
   <dialog id="text-dialog" aria-labelledby="text-title">
