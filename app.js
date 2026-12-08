@@ -46,8 +46,8 @@ const stages = {
   recording: ['Идёт запись', 'Записываем описание', 'Можно закончить ход досрочно'],
   typing: ['Ответ текстом', 'Ждём описание', 'Время на ответ идёт'],
   transcribing: ['Обработка', 'Распознаём речь', 'Готовим расшифровку записи'],
-  preparing: ['Обработка', 'Готовим промпт', 'Проверяем запрещённые слова'],
-  generating: ['Обработка', 'Рисуем картинку', 'Ждём ответ ImageGen'],
+  preparing: ['Обработка', 'Готовим промпт', ''],
+  generating: ['Обработка', 'Рисуем картинку', ''],
   judging: ['Сравнение', 'Сравниваем картинки', 'Оцениваем сюжет, композицию и внешний вид'],
   failed: ['Пауза', 'Шаг прерван', 'Можно повторить или начать новый ход'],
   scored: ['Готово', '', ''],
@@ -251,16 +251,55 @@ function renderError() {
   $('round-error').textContent = roundError;
 }
 
+function generator() {
+  return engines.imageGenerator || { provider: 'codex', label: 'ImageGen', hasKey: false };
+}
+
+function preparation() {
+  return engines.preparation || { provider: 'codex', label: 'GPT-6 Luna', shortLabel: 'Luna' };
+}
+
+// Этапы хода, которым нужен токен OpenRouter.
+function openRouterSteps(prepareProvider = preparation().provider, imageProvider = generator().provider) {
+  return [prepareProvider === 'openrouter' && 'подготовки', imageProvider === 'openrouter' && 'генерации'].filter(Boolean);
+}
+
+function needsOpenRouterKey() {
+  return openRouterSteps().length > 0 && !generator().hasKey;
+}
+
+function keyNeeded(steps) {
+  return 'Для ' + steps.join(' и ') + ' через OpenRouter вставьте токен или выберите Codex.';
+}
+
+function describeKey({ hasKey, keyHint, keySource }) {
+  if (!hasKey) return 'Токен OpenRouter не указан.';
+  const hint = keyHint ? ' …' + keyHint : '';
+  return keySource === 'env' ? 'Токен' + hint + ' взят из .env.' : 'Токен' + hint + ' сохранён на этом Mac.';
+}
+
 function renderEngines() {
   const { codex, speech, model } = engines;
-  $('connection-label').textContent = codex
-    ? (speech ? 'Codex · Whisper ' + model : 'Codex · ввод текстом')
-    : 'Проверить вход в Codex';
-  $('connection').classList.toggle('connected', codex && speech);
+  const image = generator();
+  const prepare = preparation();
+  $('connection-label').textContent = !codex ? 'Проверить вход в Codex'
+    : needsOpenRouterKey() ? 'Нужен токен OpenRouter'
+      : [prepare.shortLabel, image.label, speech ? 'Whisper ' + model : 'ввод текстом'].join(' · ');
+  $('connection').classList.toggle('connected', codex && speech && !needsOpenRouterKey());
   $('engine-status').textContent = [
     codex ? 'Вход через ChatGPT активен.' : 'Войдите в Codex через ChatGPT на этом Mac.',
     speech ? 'Whisper ' + model + ' распознаёт речь на Mac.' : 'Для записи нужны whisper.cpp, модель Whisper и FFmpeg.',
-  ].join(' ');
+    'Промпт и запрещённые слова готовит ' + prepare.label + (prepare.provider === 'openrouter' ? ' через OpenRouter.' : ' через Codex.'),
+    image.provider === 'openrouter' ? 'Картинку рисует ' + image.label + ' через OpenRouter.' : 'Картинку рисует встроенный ImageGen через Codex.',
+    openRouterSteps().length ? describeKey(image) : '',
+  ].filter(Boolean).join(' ');
+}
+
+function stageCaption(name) {
+  if (name === 'preparing') return 'Проверяем запрещённые слова через ' + preparation().label;
+  if (name !== 'generating') return stages[name][2];
+  const image = generator();
+  return 'Ждём ответ ' + (image.provider === 'openrouter' ? image.label + ' через OpenRouter' : 'ImageGen');
 }
 
 function distinctForbiddenWords(words) {
@@ -305,7 +344,7 @@ function render() {
   if (round?.generated) $('generated').src = round.generated;
   else $('generated').removeAttribute('src');
   $('placeholder-title').textContent = needsDescription ? 'Нужно описание' : stages[phase][1];
-  $('placeholder-caption').textContent = needsDescription ? 'Картинка появится после описания' : stages[phase][2];
+  $('placeholder-caption').textContent = needsDescription ? 'Картинка появится после описания' : stageCaption(phase);
   const violations = round?.violations || [];
   const wordTags = words.length ? words.map(word => build(word, 'span', violations.includes(word) ? 'word hit' : 'word'))
     : [build('Запрещённых слов нет', 'span', 'no-words')];
@@ -382,6 +421,11 @@ function nextCard() {
     showSettings('check-local');
     return false;
   }
+  if (needsOpenRouterKey()) {
+    showSettings('openrouter-key');
+    notice(keyNeeded(openRouterSteps()));
+    return false;
+  }
   const available = unplayedCards();
   if (!available.length) {
     transition('ready', 'Свободные карточки закончились. Добавьте карточку в библиотеку или начните новый турнир.');
@@ -454,8 +498,8 @@ async function generateRoundImage(prompt) {
   imageGeneration = generation;
   transition('generating');
   try {
-    const { image } = await api('generate', { id: generation.id, prompt }, generation.controller.signal);
-    if (!generation.cancellation) return image;
+    const result = await api('generate', { id: generation.id, prompt }, generation.controller.signal);
+    if (!generation.cancellation) return result;
   } catch (error) {
     if (!generation.cancellation) throw error;
   } finally {
@@ -507,9 +551,11 @@ async function processRound(audio, recordingId) {
       if (!current()) return;
     }
     if (!round.generated) {
-      const image = await generateRoundImage(round.prompt);
+      const { image, provider, model } = await generateRoundImage(round.prompt);
       if (!current()) return;
       round.generated = image;
+      round.imageProvider = provider;
+      round.imageModel = model;
       await save();
       if (!current()) return;
     }
@@ -557,6 +603,8 @@ async function processRound(audio, recordingId) {
       violations: round.violations,
       wordModel: round.wordModel,
       wordReasoningEffort: round.wordReasoningEffort,
+      imageProvider: round.imageProvider,
+      imageModel: round.imageModel,
     };
     if (previous < 0) state.attempts.push(attempt);
     else state.attempts[previous] = attempt;
@@ -753,9 +801,63 @@ function showSettings(focus = 'names') {
   const { audioApp } = state;
   $('audio-source').replaceChildren(new Option('Микрофон', ''));
   if (audioApp) $('audio-source').append(new Option(audioApp.name, audioApp.id, true, true));
+  showGeneratorFields();
   $('settings-dialog').showModal();
   $(focus).focus();
   void refreshAudioApps();
+}
+
+function showGeneratorFields() {
+  const image = generator();
+  const models = engines.openRouterModels || [];
+  $('prepare-provider').value = preparation().provider;
+  $('prepare-provider').querySelector('option[value="openrouter"]').disabled = !engines.preparation;
+  $('image-provider').value = image.provider;
+  $('image-provider').querySelector('option[value="openrouter"]').disabled = !models.length;
+  $('openrouter-model').replaceChildren(...models.map(entry => new Option(entry.label + ' · ' + entry.id, entry.id)));
+  $('openrouter-model').value = image.openRouterModel || models[0]?.id || '';
+  $('openrouter-key').value = '';
+  renderKeyStatus();
+  toggleOpenRouterFields();
+}
+
+function renderKeyStatus() {
+  const image = generator();
+  $('openrouter-key').placeholder = image.hasKey ? 'Оставьте пустым, чтобы не менять токен' : 'sk-or-…';
+  $('openrouter-key-status').textContent = describeKey(image) + ' Токен хранится на сервере игры и не передаётся в браузер.';
+  $('remove-openrouter-key').hidden = image.keySource !== 'settings';
+}
+
+function toggleOpenRouterFields() {
+  $('openrouter-model-field').hidden = $('image-provider').value !== 'openrouter';
+  $('openrouter-key-field').hidden = !formOpenRouterSteps().length;
+}
+
+function formOpenRouterSteps() {
+  return openRouterSteps($('prepare-provider').value, $('image-provider').value);
+}
+
+async function refreshStatus(fallback) {
+  try {
+    engines = await api('status');
+  } catch {
+    if (fallback) engines = { ...engines, ...fallback };
+  }
+  render();
+}
+
+function modelChanges() {
+  const image = generator();
+  const provider = $('image-provider').value;
+  const prepareProvider = $('prepare-provider').value;
+  const model = $('openrouter-model').value;
+  const apiKey = $('openrouter-key').value.trim();
+  const changes = {};
+  if (provider !== image.provider) changes.provider = provider;
+  if (provider === 'openrouter' && model && model !== image.openRouterModel) changes.model = model;
+  if (prepareProvider !== preparation().provider) changes.prepareProvider = prepareProvider;
+  if (formOpenRouterSteps().length && apiKey) changes.apiKey = apiKey;
+  return Object.keys(changes).length ? changes : null;
 }
 
 async function refreshAudioApps() {
@@ -796,6 +898,26 @@ $('settings-form').addEventListener('submit', async event => {
   if (names.length > 30 || names.some(name => name.length > 50)) {
     return notice('До 30 участников, не более 50 символов на имя.');
   }
+  const changes = modelChanges();
+  const steps = formOpenRouterSteps();
+  if (steps.length && !changes?.apiKey && !generator().hasKey) {
+    $('openrouter-key').focus();
+    return notice(keyNeeded(steps));
+  }
+  const submit = event.submitter || $('settings-form').querySelector('button[type="submit"]');
+  if (changes) {
+    if (busy()) return notice('Модели можно сменить после окончания хода.');
+    submit.disabled = true;
+    try {
+      const saved = await api('image-generator', changes);
+      $('openrouter-key').value = '';
+      await refreshStatus(saved);
+    } catch (error) {
+      return notice(error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  }
   state.players = names.map(name => ({ name, id: name.toLocaleLowerCase('ru') }));
   if (!state.players.some(player => player.id === state.playerId)) state.playerId = state.players[0]?.id || '';
   state.duration = duration;
@@ -803,7 +925,6 @@ $('settings-form').addEventListener('submit', async event => {
   state.audioApp = audioSource.value ? { id: audioSource.value, name: audioSource.selectedOptions[0].text } : null;
   state.zeroWhenAllWords = $('zero-when-all-words').checked;
   if (phase === 'ready') timeLeft = duration;
-  const submit = event.submitter || $('settings-form').querySelector('button[type="submit"]');
   submit.disabled = true;
   await save();
   submit.disabled = false;
@@ -818,10 +939,29 @@ $('check-local').addEventListener('click', async () => {
   try {
     engines = await api('status');
     renderEngines();
+    if ($('openrouter-model').options.length) renderKeyStatus();
+    else showGeneratorFields();
   } catch (error) {
     notice(error.message);
   } finally {
     $('check-local').disabled = false;
+  }
+});
+$('image-provider').addEventListener('change', toggleOpenRouterFields);
+$('prepare-provider').addEventListener('change', toggleOpenRouterFields);
+$('remove-openrouter-key').addEventListener('click', async () => {
+  if (!confirm('Удалить сохранённый токен OpenRouter с этого Mac?')) return;
+  $('remove-openrouter-key').disabled = true;
+  $('settings-message').hidden = true;
+  try {
+    const saved = await api('image-generator', { removeKey: true });
+    await refreshStatus(saved);
+    renderKeyStatus();
+    notice(generator().hasKey ? 'Токен удалён из настроек. Игра продолжит брать токен из .env.' : 'Токен OpenRouter удалён.');
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    $('remove-openrouter-key').disabled = false;
   }
 });
 
@@ -842,6 +982,7 @@ $('connection').addEventListener('click', () => showSettings('check-local'));
 $('edit-players').addEventListener('click', () => showSettings('names'));
 $('edit-duration').addEventListener('click', () => showSettings('duration'));
 $('close-settings').addEventListener('click', () => $('settings-dialog').close());
+$('settings-dialog').addEventListener('close', () => { $('openrouter-key').value = ''; });
 $('demo').addEventListener('click', () => phase === 'demo' ? restoreTurn() : transition('demo'));
 
 async function jpegFromFile(file) {
@@ -978,10 +1119,19 @@ function formatModel(model, effort) {
   return effort ? model + ' (' + effort + ')' : model;
 }
 
+function describeImageSource({ imageProvider, imageModel }) {
+  if (imageProvider === 'openrouter') return 'OpenRouter · ' + (imageModel || 'модель не записана');
+  if (imageProvider === 'codex') return 'Codex · ImageGen';
+  if (imageProvider === 'file') return 'загружена ведущим';
+  return '';
+}
+
 function describeJudge(evaluation, attempt) {
   const details = [];
   if (evaluation.model) details.push('Судья: ' + formatModel(evaluation.model, evaluation.reasoningEffort));
   if (attempt.wordModel) details.push('Слова: ' + formatModel(attempt.wordModel, attempt.wordReasoningEffort));
+  const imageSource = describeImageSource(attempt);
+  if (imageSource) details.push('Картинка: ' + imageSource);
   const images = evaluation.imageFingerprints;
   if (images?.original && images.generated) {
     details.push('Оригинал ' + images.original.slice(0, 10) + ' · результат ' + images.generated.slice(0, 10));
@@ -1047,6 +1197,8 @@ $('result-file').addEventListener('change', async () => {
     const image = await jpegFromFile(file);
     if (phase !== 'failed' || state.round !== round || round.generated) return;
     round.generated = image;
+    round.imageProvider = 'file';
+    delete round.imageModel;
     save();
     void processRound();
   } catch (error) {
@@ -1104,6 +1256,8 @@ $('text-form').addEventListener('submit', event => {
   delete round.needsWordReview;
   delete round.needsDescription;
   delete round.generated;
+  delete round.imageProvider;
+  delete round.imageModel;
   delete round.evaluation;
   timeLeft = 0;
   save();

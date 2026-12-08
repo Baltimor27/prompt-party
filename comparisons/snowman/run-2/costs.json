@@ -1,0 +1,77 @@
+[
+  {
+    "model": "black-forest-labs/flux-3-1-image",
+    "label": "FLUX 3.1",
+    "status": 200,
+    "seconds": 5.9,
+    "cost": 0.0075,
+    "cost_details": {
+      "upstream_inference_cost": 0.0075,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0.0075
+    },
+    "prompt_tokens": 106,
+    "completion_tokens": 4175,
+    "file": "02-openrouter-flux-3-1-image.jpg"
+  },
+  {
+    "model": "microsoft/mai-image-2.7-flash",
+    "label": "MAI-Image 2.7 Flash",
+    "status": 200,
+    "seconds": 12.9,
+    "cost": 0.0088045,
+    "cost_details": {
+      "upstream_inference_cost": 0.0088045,
+      "upstream_inference_prompt_cost": 0.0001645,
+      "upstream_inference_completions_cost": 0.00864
+    },
+    "prompt_tokens": 94,
+    "completion_tokens": 864,
+    "file": "03-openrouter-mai-image-2.7-flash.png"
+  },
+  {
+    "model": "openai/gpt-image-2.6-flare",
+    "label": "GPT Image 2.6 Flare",
+    "status": 200,
+    "seconds": 8,
+    "cost": 0.034425,
+    "cost_details": {
+      "upstream_inference_cost": 0.034425,
+      "upstream_inference_prompt_cost": 0.000465,
+      "upstream_inference_completions_cost": 0.03396
+    },
+    "prompt_tokens": 93,
+    "completion_tokens": 1132,
+    "file": "04-openrouter-gpt-image-2.6-flare.jpg"
+  },
+  {
+    "model": "google/gemini-nano-banana-2.1",
+    "label": "Nano Banana 2.1",
+    "status": 200,
+    "seconds": 17.2,
+    "cost": 0.047868,
+    "cost_details": {
+      "upstream_inference_cost": 0.047868,
+      "upstream_inference_prompt_cost": 0.0001305,
+      "upstream_inference_completions_cost": 0.0477375
+    },
+    "prompt_tokens": 87,
+    "completion_tokens": 3005,
+    "file": "05-openrouter-gemini-nano-banana-2.1.jpg"
+  },
+  {
+    "model": "openai/gpt-image-2",
+    "label": "GPT Image 2",
+    "status": 200,
+    "seconds": 13.5,
+    "cost": 0.005205,
+    "cost_details": {
+      "upstream_inference_cost": 0.005205,
+      "upstream_inference_prompt_cost": 0.000465,
+      "upstream_inference_completions_cost": 0.00474
+    },
+    "prompt_tokens": 93,
+    "completion_tokens": 158,
+    "file": "06-openrouter-gpt-image-2.jpg"
+  }
+]

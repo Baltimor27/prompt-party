@@ -1,0 +1,32 @@
+[
+  {
+    "model": "black-forest-labs/flux-3-1-image",
+    "label": "FLUX 3.1",
+    "seconds": 6,
+    "file": "02-openrouter-flux-3-1-image.jpg"
+  },
+  {
+    "model": "microsoft/mai-image-2.7-flash",
+    "label": "MAI-Image 2.7 Flash",
+    "seconds": 12.5,
+    "file": "03-openrouter-mai-image-2.7-flash.jpg"
+  },
+  {
+    "model": "openai/gpt-image-2.6-flare",
+    "label": "GPT Image 2.6 Flare",
+    "seconds": 7.8,
+    "file": "04-openrouter-gpt-image-2.6-flare.jpg"
+  },
+  {
+    "model": "google/gemini-nano-banana-2.1",
+    "label": "Nano Banana 2.1",
+    "seconds": 14.3,
+    "file": "05-openrouter-gemini-nano-banana-2.1.jpg"
+  },
+  {
+    "model": "openai/gpt-image-2",
+    "label": "GPT Image 2",
+    "seconds": 13.6,
+    "file": "06-openrouter-gpt-image-2.jpg"
+  }
+]

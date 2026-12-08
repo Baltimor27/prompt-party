@@ -1,3 +1,5 @@
 .env
 /history/
 /.audio-helper/
+/.local-settings.json*
+.DS_Store

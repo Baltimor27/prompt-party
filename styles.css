@@ -165,6 +165,7 @@ dialog::backdrop { background: #090e0cc4; backdrop-filter: blur(4px); }
   .button { padding-inline: 8px; }
   .intro { display: grid; justify-items: start; gap: 11px; padding: 24px 0 16px; }
   .intro-text { font-size: 13px; }
+  .connection { white-space: normal; text-align: left; border-radius: 16px; }
   .comparison { gap: 7px; }
   .picture-panel { padding: 7px; }
   .picture-panel .panel-heading { gap: 3px; margin-bottom: 4px; flex-wrap: wrap; }
@@ -195,8 +196,10 @@ dialog::backdrop { background: #090e0cc4; backdrop-filter: blur(4px); }
 .transcript-panel p { color: var(--muted); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .transcript-panel textarea { margin-top: 9px; }
 .deck-status { margin-top: 5px; text-align: center; color: var(--muted); font-size: 12px; }
-.audio-source-field { display: flex; align-items: center; gap: 8px; }
-.audio-source-field select { min-width: 0; }
+.inline-field { display: flex; align-items: center; gap: 8px; }
+.inline-field :is(select, input) { min-width: 0; }
+.inline-field .button { flex: none; }
+.generator-fields { display: grid; gap: 5px; margin-top: 6px; }
 .history-button { margin-top: 11px; }
 .judge-meta { margin-top: 10px; overflow-wrap: anywhere; }
 .wide-dialog { width: min(750px, calc(100% - 24px)); }

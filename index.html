@@ -178,7 +178,7 @@
         <label for="duration">Длительность хода, сек.</label>
         <input id="duration" type="number" min="5" max="120" required>
         <label for="audio-source">Источник звука</label>
-        <div class="audio-source-field">
+        <div class="inline-field">
           <select id="audio-source"><option value="">Микрофон</option></select>
           <button id="refresh-audio-apps" type="button" class="button tiny">Обновить</button>
         </div>
@@ -187,9 +187,32 @@
           <input id="zero-when-all-words" type="checkbox" checked>
           <span>Все запретные слова → 0 очков за ход</span>
         </label>
+        <label for="prepare-provider">Подготовка промпта и проверка слов</label>
+        <select id="prepare-provider">
+          <option value="codex">Codex · GPT-6 Luna</option>
+          <option value="openrouter">OpenRouter · DeepSeek V4.1 Flash</option>
+        </select>
+        <label for="image-provider">Генерация картинки</label>
+        <select id="image-provider">
+          <option value="codex">Codex · встроенный ImageGen</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+        <div id="openrouter-model-field" class="generator-fields" hidden>
+          <label for="openrouter-model">Модель OpenRouter</label>
+          <select id="openrouter-model"></select>
+        </div>
+        <small>Оценку картинок всегда делает Codex.</small>
+        <div id="openrouter-key-field" class="generator-fields" hidden>
+          <label for="openrouter-key">Токен OpenRouter</label>
+          <div class="inline-field">
+            <input id="openrouter-key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="sk-or-…">
+            <button id="remove-openrouter-key" type="button" class="button tiny danger" hidden>Удалить токен</button>
+          </div>
+          <small id="openrouter-key-status">Токен хранится на этом Mac и не передаётся в браузер.</small>
+        </div>
         <div class="engine-status">
           <div>
-            <h3>Codex и Whisper</h3>
+            <h3>Codex, Whisper и модели</h3>
             <small id="engine-status">Проверяем доступность</small>
           </div>
           <button id="check-local" type="button" class="button tiny">Проверить</button>
