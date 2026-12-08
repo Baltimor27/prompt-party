@@ -500,9 +500,28 @@ function preparation() {
   return engines.preparation || { provider: 'codex', label: 'GPT-6 Luna', shortLabel: 'Luna' };
 }
 
-// Этапы хода, которым нужен токен OpenRouter.
-function openRouterSteps(prepareProvider = preparation().provider, imageProvider = generator().provider) {
-  return [prepareProvider === 'openrouter' && 'подготовки', imageProvider === 'openrouter' && 'генерации'].filter(Boolean);
+// provider — выбор ведущего, mode — фактический режим на сервере: auto без токена OpenRouter работает как codex.
+// Старый сервер без поля judge судит только через Codex.
+function judging() {
+  return engines.judge || { provider: 'codex', mode: 'codex', label: 'GPT-6.1 Terra', shortLabel: 'Terra' };
+}
+
+// Этапы хода, которым обязательно нужен токен OpenRouter. Режиму auto токен нужен только для запасного судьи.
+function openRouterSteps(prepareProvider = preparation().provider, imageProvider = generator().provider, judgeProvider = judging().provider) {
+  return [prepareProvider === 'openrouter' && 'подготовки', imageProvider === 'openrouter' && 'генерации',
+    judgeProvider === 'openrouter' && 'оценки'].filter(Boolean);
+}
+
+function listWords(words) {
+  return words.length > 1 ? words.slice(0, -1).join(', ') + ' и ' + words.at(-1) : words[0] || '';
+}
+
+function describeJudging(judge = judging(), hasKey = generator().hasKey) {
+  const openRouter = judge.label + ' через OpenRouter';
+  if (judge.provider === 'openrouter') return 'Картинки оценивает ' + openRouter + '.';
+  if (judge.provider === 'codex') return 'Картинки оценивает Codex, запасного судьи нет.';
+  return hasKey ? 'Картинки оценивает Codex, при лимите ChatGPT или сбое — ' + openRouter + '.'
+    : 'Картинки оценивает Codex. Запасной судья OpenRouter включится, когда появится токен.';
 }
 
 function needsOpenRouterKey() {
@@ -510,7 +529,7 @@ function needsOpenRouterKey() {
 }
 
 function keyNeeded(steps) {
-  return 'Для ' + steps.join(' и ') + ' через OpenRouter вставьте токен или выберите Codex.';
+  return 'Для ' + listWords(steps) + ' через OpenRouter вставьте токен или выберите Codex.';
 }
 
 function describeKey({ hasKey, keyHint, keySource }) {
@@ -532,12 +551,18 @@ function renderEngines() {
     speech ? 'Whisper ' + model + ' распознаёт речь на Mac.' : 'Для записи нужны whisper.cpp, модель Whisper и FFmpeg.',
     'Промпт и запрещённые слова готовит ' + prepare.label + (prepare.provider === 'openrouter' ? ' через OpenRouter.' : ' через Codex.'),
     image.provider === 'openrouter' ? 'Картинку рисует ' + image.label + ' через OpenRouter.' : 'Картинку рисует встроенный ImageGen через Codex.',
-    openRouterSteps().length ? describeKey(image) : '',
+    describeJudging(),
+    openRouterSteps().length || judging().provider === 'auto' ? describeKey(image) : '',
   ].filter(Boolean).join(' ');
 }
 
 function stageCaption(name) {
   if (name === 'preparing') return 'Проверяем запрещённые слова через ' + preparation().label;
+  if (name === 'judging') {
+    const judge = judging();
+    return stages.judging[2] + (judge.mode === 'openrouter' ? ' через ' + judge.label
+      : judge.mode === 'auto' ? ' · Codex, запасной — ' + judge.label : ' через Codex');
+  }
   if (name !== 'generating') return stages[name][2];
   const image = generator();
   return 'Ждём ответ ' + (image.provider === 'openrouter' ? image.label + ' через OpenRouter' : 'ImageGen');
@@ -1130,6 +1155,8 @@ function showGeneratorFields() {
   const models = engines.openRouterModels || [];
   $('prepare-provider').value = preparation().provider;
   $('prepare-provider').querySelector('option[value="openrouter"]').disabled = !engines.preparation;
+  $('judge-provider').value = judging().provider;
+  $('judge-provider').disabled = !engines.judge;
   $('image-provider').value = image.provider;
   $('image-provider').querySelector('option[value="openrouter"]').disabled = !models.length;
   $('openrouter-model').replaceChildren(...models.map(entry => new Option(entry.label + ' · ' + entry.id, entry.id)));
@@ -1147,12 +1174,16 @@ function renderKeyStatus() {
 }
 
 function toggleOpenRouterFields() {
+  const judgeProvider = $('judge-provider').value;
   $('openrouter-model-field').hidden = $('image-provider').value !== 'openrouter';
-  $('openrouter-key-field').hidden = !formOpenRouterSteps().length;
+  $('openrouter-key-field').hidden = !formOpenRouterSteps().length && judgeProvider !== 'auto';
+  $('judge-provider-hint').textContent = !engines.judge ? 'Сервер игры запущен до появления выбора судьи. Перезапустите его, чтобы включить запасного судью.'
+    : judgeProvider === 'auto' && !generator().hasKey && !$('openrouter-key').value.trim() ? 'Без токена OpenRouter запасного судьи нет: при лимите ChatGPT оценка остановится до сброса.'
+      : describeJudging({ ...judging(), provider: judgeProvider }, true) + ' Выбор действует со следующей оценки.';
 }
 
 function formOpenRouterSteps() {
-  return openRouterSteps($('prepare-provider').value, $('image-provider').value);
+  return openRouterSteps($('prepare-provider').value, $('image-provider').value, $('judge-provider').value);
 }
 
 async function refreshStatus(fallback) {
@@ -1174,7 +1205,9 @@ function modelChanges() {
   if (provider !== image.provider) changes.provider = provider;
   if (provider === 'openrouter' && model && model !== image.openRouterModel) changes.model = model;
   if (prepareProvider !== preparation().provider) changes.prepareProvider = prepareProvider;
-  if (formOpenRouterSteps().length && apiKey) changes.apiKey = apiKey;
+  const judgeProvider = $('judge-provider').value;
+  if (engines.judge && judgeProvider !== judging().provider) changes.judgeProvider = judgeProvider;
+  if ((formOpenRouterSteps().length || judgeProvider === 'auto') && apiKey) changes.apiKey = apiKey;
   return Object.keys(changes).length ? changes : null;
 }
 
@@ -1215,6 +1248,12 @@ $('settings-form').addEventListener('submit', async event => {
   const duration = Number($('duration').value);
   if (names.length > 30 || names.some(name => name.length > 50)) {
     return notice('До 30 участников, не более 50 символов на имя.');
+  }
+  // Незавершённый ход (пауза после сбоя) запишет очки участнику хода: убрать или переименовать его нельзя.
+  const roundPlayer = state.round && phase !== 'scored' ? state.players.find(player => player.id === state.round.playerId) : null;
+  if (roundPlayer && !names.some(name => name.toLocaleLowerCase('ru') === roundPlayer.id)) {
+    $('names').focus();
+    return notice('«' + roundPlayer.name + '» сейчас делает ход. Оставьте участника в списке, пока ход не оценён, или начните новый ход.');
   }
   if (!confirmPlayerRemoval(names)) return;
   const changes = modelChanges();
@@ -1272,6 +1311,8 @@ $('check-local').addEventListener('click', async () => {
 });
 $('image-provider').addEventListener('change', toggleOpenRouterFields);
 $('prepare-provider').addEventListener('change', toggleOpenRouterFields);
+$('judge-provider').addEventListener('change', toggleOpenRouterFields);
+$('openrouter-key').addEventListener('input', toggleOpenRouterFields);
 $('remove-openrouter-key').addEventListener('click', async () => {
   if (!confirm('Удалить сохранённый токен OpenRouter с этого Mac?')) return;
   $('remove-openrouter-key').disabled = true;
@@ -1668,9 +1709,17 @@ function describeImageSource({ imageProvider, imageModel }) {
   return '';
 }
 
+// У старых оценок нет judgeProvider: показываем только модель, как раньше.
+function describeJudgeModel({ model, reasoningEffort, judgeProvider, judgeFallback }) {
+  const name = model ? formatModel(model, reasoningEffort) : 'модель не записана';
+  if (judgeProvider === 'openrouter') return 'OpenRouter · ' + name + (judgeFallback ? ' (запасной)' : '');
+  if (judgeProvider === 'codex') return 'Codex · ' + name;
+  return name;
+}
+
 function describeJudge(evaluation, attempt) {
   const details = [];
-  if (evaluation.model) details.push('Судья: ' + formatModel(evaluation.model, evaluation.reasoningEffort));
+  if (evaluation.model || evaluation.judgeProvider) details.push('Судья: ' + describeJudgeModel(evaluation));
   if (attempt.wordModel) details.push('Слова: ' + formatModel(attempt.wordModel, attempt.wordReasoningEffort));
   const imageSource = describeImageSource(attempt);
   if (imageSource) details.push('Картинка: ' + imageSource);

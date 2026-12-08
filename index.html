@@ -252,7 +252,13 @@
           <label for="openrouter-model">Модель OpenRouter</label>
           <select id="openrouter-model"></select>
         </div>
-        <small>Оценку картинок всегда делает Codex.</small>
+        <label for="judge-provider">Оценка картинок</label>
+        <select id="judge-provider">
+          <option value="auto">Codex, при лимите или сбое — OpenRouter · GPT-6.1 Terra</option>
+          <option value="codex">Только Codex</option>
+          <option value="openrouter">Только OpenRouter · GPT-6.1 Terra</option>
+        </select>
+        <small id="judge-provider-hint">Codex сравнивает картинки, а при лимите ChatGPT, тайм-ауте или сбое тот же запрос уходит в OpenRouter.</small>
         <div id="openrouter-key-field" class="generator-fields" hidden>
           <label for="openrouter-key">Токен OpenRouter</label>
           <div class="inline-field">

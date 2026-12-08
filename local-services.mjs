@@ -12,9 +12,18 @@ export const preparationModels = {
   codex: { id: 'gpt-6-luna', label: 'GPT-6 Luna', shortLabel: 'Luna', reasoningEffort: 'medium' },
   openrouter: { id: 'deepseek/deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash', shortLabel: 'DeepSeek' },
 };
+// Запасной и выбранный судья через OpenRouter: vision-модель с поддержкой json_schema. Codex судит своей моделью по умолчанию.
+// Модель выбрана калибровкой на парах из comparisons/ (docs/ARCHITECTURE.md, «Судья: OpenRouter против Codex»).
+export const judgeModels = {
+  openrouter: { id: 'openai/gpt-6.1-terra', label: 'GPT-6.1 Terra', shortLabel: 'Terra', reasoningEffort: 'low' },
+};
 export const codexImageTimeoutMs = 285_000;
 export const openRouterImageTimeoutMs = 120_000;
 export const openRouterPrepareTimeoutMs = 30_000;
+export const codexJudgeTimeoutMs = 135_000;
+// В режиме auto Codex ждут меньше: обычная оценка занимает 16–25 секунд, а после тайм-аута ещё нужен запасной судья.
+export const codexJudgeFallbackTimeoutMs = 75_000;
+export const openRouterJudgeTimeoutMs = 60_000;
 export const defaultOpenRouterModel = 'black-forest-labs/flux-3-1-image';
 // Images API OpenRouter: параметры, которые не поддерживает модель, дают ответ 400.
 // Поэтому у каждой модели указаны только параметры из её каталога /api/v1/images/models.
@@ -118,7 +127,10 @@ export function localServices(env = process.env) {
     if (error.code === 'ENOENT') return new HttpError(503, 'Codex CLI не найден на этом Mac.');
     if (error.killed) return new HttpError(504, 'Codex не закончил шаг вовремя. Повторите его.');
     if (/usage limit|rate limit|quota|out of credits|too many requests/i.test(output)) {
-      return new HttpError(429, 'Codex достиг лимита ChatGPT. Проверьте раздел использования в ChatGPT.');
+      // Codex CLI печатает «You've hit your usage limit… try again at 6:41 PM.» — время сброса показываем ведущему.
+      const [, when, time] = /try again (at|in) ([^.\n]{1,40})/i.exec(output) || [];
+      const reset = time ? (when.toLowerCase() === 'at' ? ', сброс в ' : ', сброс через ') + time.trim() : '';
+      return new HttpError(429, 'Codex достиг лимита ChatGPT' + reset + '. Проверьте раздел использования в ChatGPT.');
     }
     if (/unauthorized|authentication|not logged in|token refresh|401 Unauthorized/i.test(output)) {
       return new HttpError(503, 'Проверьте вход Codex через ChatGPT на этом Mac.');
@@ -259,6 +271,16 @@ export function localServices(env = process.env) {
       parameters: [502, 'OpenRouter не принял параметры запроса подготовки. Выберите подготовку через Codex.'],
       unavailable: [502, 'DeepSeek на OpenRouter сейчас недоступен. Повторите шаг или выберите подготовку через Codex.'],
     },
+    judge: {
+      moderation: [400, 'Модель OpenRouter отказалась оценивать картинки по правилам модерации. Повторите оценку через Codex.'],
+      busy: [429, 'OpenRouter временно ограничил одновременные запросы. Повторите оценку через несколько секунд.'],
+      credits: [402, 'На счёте OpenRouter не хватает кредитов для оценки. Пополните счёт или выберите оценку через Codex.'],
+      keyLimit: [402, 'Токен OpenRouter исчерпал лимит расходов. Увеличьте лимит ключа или выберите оценку через Codex.'],
+      forbidden: [503, 'OpenRouter отклонил запрос для этого токена. Проверьте права ключа или выберите оценку через Codex.'],
+      notFound: [502, 'OpenRouter не нашёл провайдера судьи для этого запроса. Повторите оценку позже или выберите Codex.'],
+      parameters: [502, 'OpenRouter не принял параметры запроса оценки. Выберите оценку через Codex.'],
+      unavailable: [502, 'Судья на OpenRouter сейчас недоступен. Повторите оценку или выберите Codex.'],
+    },
   };
 
   function openRouterError(status, error, step = 'image') {
@@ -360,14 +382,39 @@ export function localServices(env = process.env) {
     return { answer, model: id, reasoningEffort: null };
   }
 
-  async function judge(target, generated, instructions, schema) {
+  async function judge(target, generated, instructions, schema, { timeout = codexJudgeTimeoutMs, signal } = {}) {
     return withScratch(async directory => {
       const originalFile = join(directory, '1-original.jpg');
       const generatedFile = join(directory, '2-generated.jpg');
       await Promise.all([writeFile(originalFile, target), writeFile(generatedFile, generated)]);
-      return codexJson(directory, instructions, schema, { images: [originalFile, generatedFile] });
+      return codexJson(directory, instructions, schema, {
+        images: [originalFile, generatedFile], timeout, signal,
+      });
     });
   }
 
-  return { status, transcribe, prepare, prepareOpenRouter, generate, generateOpenRouter, judge };
+  // Та же инструкция и схема, что у Codex: текст, затем оригинал и результат в этом порядке.
+  // Провайдер выбирается по задержке среди тех, кто поддерживает json_schema, уровень рассуждения и не хранит данные запроса.
+  async function judgeOpenRouter(target, generated, instructions, schema, { apiKey }, signal) {
+    const { id, reasoningEffort } = judgeModels.openrouter;
+    const image = bytes => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + bytes.toString('base64') } });
+    const body = await openRouterRequest('/chat/completions', apiKey, {
+      model: id,
+      messages: [{ role: 'user', content: [{ type: 'text', text: instructions }, image(target), image(generated)] }],
+      response_format: { type: 'json_schema', json_schema: { name: 'judge', strict: true, schema } },
+      reasoning: { effort: reasoningEffort, exclude: true },
+      provider: { sort: 'latency', require_parameters: true, data_collection: 'deny' },
+    }, signal, 'judge');
+    const choice = Array.isArray(body?.choices) ? body.choices[0] : null;
+    if (choice?.error) throw openRouterError(Number(choice.error.code) || 502, choice.error, 'judge');
+    let answer = null;
+    try {
+      answer = JSON.parse(choice?.message?.content);
+    } catch {
+      // Сервер ответит той же ошибкой, что и на некорректную оценку Codex.
+    }
+    return { answer, model: id, reasoningEffort, cost: typeof body?.usage?.cost === 'number' ? body.usage.cost : null };
+  }
+
+  return { status, transcribe, prepare, prepareOpenRouter, generate, generateOpenRouter, judge, judgeOpenRouter };
 }

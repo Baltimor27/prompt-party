@@ -54,9 +54,11 @@ flowchart TB
     subgraph OPENROUTER["Облако OpenRouter · по выбору ведущего"]
         ORPREP["DeepSeek V4.1 Flash<br/>Промпт и проверка слов"]
         ORIMAGE["Модель изображения<br/>FLUX 3.1 по умолчанию"]
+        ORJUDGE["GPT-6.1 Terra<br/>Судья и запасной судья"]
     end
     SERVICES <-->|"Текст и список запретов, JSON"| ORPREP
     SERVICES <-->|"Промпт и картинка base64"| ORIMAGE
+    SERVICES <-->|"Пара JPEG и критерии, JSON"| ORJUDGE
     classDef local fill:#e9f2ee,stroke:#638573,color:#1a3028
     classDef model fill:#eaf1ff,stroke:#5676ad,color:#1b3058
     classDef storage fill:#fcf1d8,stroke:#b28c48,color:#3d2c10
@@ -178,9 +180,15 @@ sequenceDiagram
     S-->>B: {image, provider, model} · JPEG data URL и генератор
     B->>D: Сохраняет картинку, imageProvider и imageModel
     B->>S: POST /api/judge {target, generated, wordReview?}
-    S->>C: Два JPEG и критерии оценки
-    C-->>S: Баллы по трём критериям и пояснение
-    S-->>B: Взвешенное сходство, критерии, модель, отпечатки
+    alt Судья Codex или режим auto
+        S->>C: Два JPEG и критерии оценки
+        C-->>S: Баллы по трём критериям и пояснение
+    end
+    opt Судья OpenRouter или сбой Codex в режиме auto
+        S->>O: POST /api/v1/chat/completions {model, текст и два image_url, json_schema}
+        O-->>S: Баллы по трём критериям и пояснение
+    end
+    S-->>B: Взвешенное сходство, критерии, судья и модель, отпечатки
     B->>S: POST /api/history-images {roundId, target, generated}
     S->>H: Записывает оба JPEG в подпапку хода
     S-->>B: {original, generated} · URL картинок истории
@@ -240,9 +248,9 @@ sequenceDiagram
 | --- | --- | --- |
 | `GET /`, `GET /styles.css`, `GET /app.js` | Без параметров | HTML, CSS и JS из фиксированного списка сервера. |
 | `GET /assets/{имя}.jpg` | Только `original`, `demo`, `penguin`, `snowman`, `rocket` и `raccoon` | Предустановленный JPEG из `assets/`. Браузер загружает оригиналы для показа и при подготовке вложений судье. |
-| `GET /api/status` | Без параметров | `{codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation}`. `model` здесь обозначает Whisper, а `speech` означает наличие файла модели, `whisper-cli` и FFmpeg. `imageGenerator` и `preparation` описаны в строке `GET /api/image-generator`. Лимит генерации соответствует выбранному генератору. |
-| `GET /api/image-generator` | Без параметров | `{imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation}`. `imageGenerator` — `{provider, model, label, openRouterModel, hasKey, keyHint, keySource}`. `model` заполнен только для OpenRouter, `label` — короткое имя для интерфейса, `keyHint` — последние четыре знака токена, `keySource` — `settings`, `env` или `null`. Сам токен не возвращается, а поля токена в `imageGenerator` относятся и к подготовке. `openRouterModels` — `[{id, label}]`. `preparation` — `{provider, model, label, shortLabel}`: `codex` с `gpt-6-luna` или `openrouter` с `deepseek/deepseek-v4.1-flash-1017`, полное имя для статуса и короткое для шапки. |
-| `POST /api/image-generator` | `{provider?, model?, prepareProvider?, apiKey?, removeKey?}`. `provider` — генератор картинки, `prepareProvider` — подготовка, оба `codex` или `openrouter`. `model` — id из списка, `apiKey` — токен без пробелов от 8 до 512 знаков. Пустой или отсутствующий `apiKey` оставляет прежний токен, `removeKey: true` удаляет сохранённый | Обновляет только переданные поля, пишет `.local-settings.json` и возвращает тот же ответ, что `GET`. Во время генерации отвечает `409`. Путь остался от первой версии с одним генератором, через него меняются все модели. |
+| `GET /api/status` | Без параметров | `{codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `model` здесь обозначает Whisper, а `speech` означает наличие файла модели, `whisper-cli` и FFmpeg. `imageGenerator`, `preparation` и `judge` описаны в строке `GET /api/image-generator`. Лимит генерации соответствует выбранному генератору. |
+| `GET /api/image-generator` | Без параметров | `{imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `imageGenerator` — `{provider, model, label, openRouterModel, hasKey, keyHint, keySource}`. `model` заполнен только для OpenRouter, `label` — короткое имя для интерфейса, `keyHint` — последние четыре знака токена, `keySource` — `settings`, `env` или `null`. Сам токен не возвращается, а поля токена в `imageGenerator` относятся и к подготовке. `openRouterModels` — `[{id, label}]`. `preparation` — `{provider, model, label, shortLabel}`: `codex` с `gpt-6-luna` или `openrouter` с `deepseek/deepseek-v4.1-flash-1017`, полное имя для статуса и короткое для шапки. `judge` — `{provider, mode, openRouterModel, label, shortLabel}`: `provider` — выбор ведущего `auto`, `codex` или `openrouter`, `mode` — фактический режим (`auto` без токена OpenRouter даёт `codex`), `openRouterModel` — `openai/gpt-6.1-terra`. |
+| `POST /api/image-generator` | `{provider?, model?, prepareProvider?, judgeProvider?, apiKey?, removeKey?}`. `provider` — генератор картинки, `prepareProvider` — подготовка, оба `codex` или `openrouter`. `judgeProvider` — судья: `auto`, `codex` или `openrouter`. `model` — id из списка, `apiKey` — токен без пробелов от 8 до 512 знаков. Пустой или отсутствующий `apiKey` оставляет прежний токен, `removeKey: true` удаляет сохранённый | Обновляет только переданные поля, пишет `.local-settings.json` и возвращает тот же ответ, что `GET`. Во время генерации отвечает `409`. Путь остался от первой версии с одним генератором, через него меняются все модели. |
 | `GET /api/application-audio/apps` | Без параметров | `{applications: [{id, name}]}`. `id` — bundle ID запущенной программы. При недоступном помощнике возвращается `503`. |
 | `POST /api/application-audio/start` | `{appID, duration}`. Длительность от 5 до 120 секунд | Создаёт временную сессию записи, ждёт готовности помощника и возвращает `{id}`. Одновременно активна одна такая запись. |
 | `POST /api/application-audio/finish` | `{id}` записи | Закрывает WAV, распознаёт речь и возвращает `{transcript}`. Одновременные повторы `finish` используют одну операцию распознавания. |
@@ -251,7 +259,7 @@ sequenceDiagram
 | `POST /api/prepare` | `{transcript, words}`. Текст до 2500 символов, до 20 слов или фраз по 60 символов | `{prompt, violations, needsWordReview, wordModel, wordReasoningEffort}`. Ветку выбирает `prepareProvider`. У DeepSeek `wordModel` — `deepseek/deepseek-v4.1-flash-1017`, `wordReasoningEffort` — `null`. Без токена OpenRouter ответ `503`, тайм-аут DeepSeek 30 секунд даёт `504`. При отсутствии описания отвечает `422`. |
 | `POST /api/generate` | `{id, prompt}`. Клиент передаёт UUID попытки генерации, текст до 2500 символов | `{image, provider, model}`: JPEG data URL, `codex` или `openrouter` и id модели OpenRouter либо `null`. Одна активная генерация. Лимит всего запроса 285 секунд для Codex и 120 секунд для OpenRouter. Без токена OpenRouter ответ `503`, без описания `422`. Старый клиент может не передавать ID. |
 | `POST /api/generate/cancel` | `{id}` попытки генерации | `{cancelled: true}` после остановки соответствующей задачи или `{cancelled: false}` для отсутствующей задачи или другого ID. |
-| `POST /api/judge` | `{target, generated, wordReview?}`. Два JPEG data URL. `wordReview` при необходимости содержит `{transcript, words}` | `{scene, layout, appearance, verdict, score, model, reasoningEffort, imageFingerprints, violations?}`. Отпечатки — SHA‑256 байтов отправленных JPEG. |
+| `POST /api/judge` | `{target, generated, wordReview?}`. Два JPEG data URL. `wordReview` при необходимости содержит `{transcript, words}` | `{scene, layout, appearance, verdict, score, model, reasoningEffort, judgeProvider, judgeFallback?, judgeFallbackReason?, imageFingerprints, violations?}`. Судью выбирает `judgeProvider` из настроек на момент запроса. `judgeProvider` в ответе — `codex` или `openrouter`, `judgeFallback: true` и текст сбоя Codex в `judgeFallbackReason` появляются, когда в режиме `auto` оценку сделал запасной судья. Если упали оба, ответ несёт код ошибки OpenRouter и тексты обеих ошибок. Без токена при выборе OpenRouter — `503`. Отпечатки — SHA‑256 байтов отправленных JPEG. |
 | `POST /api/history-images` | `{roundId, target, generated}`. UUID хода и два JPEG data URL | Пишет два файла и возвращает `{original, generated}` с URL архива. Повтор с тем же UUID и теми же JPEG даёт те же ссылки. |
 | `GET /history/{roundId}-{digest}/original.jpg`, `GET /history/{roundId}-{digest}/result.jpg` | UUID хода и 12 шестнадцатеричных знаков хеша пары | JPEG из архива или `404`, если файл отсутствует. |
 
@@ -267,10 +275,11 @@ sequenceDiagram
 | Запуск ImageGen и возврат файла, генератор Codex | Модель по умолчанию **Codex CLI** | Игра не передаёт `-m` и использует `--ignore-user-config`. Проверенный локальный каталог версии Codex CLI 0.163.0 показывал `gpt-6.1-terra` и `low` по умолчанию. Значение зависит от установленного клиента и аккаунта. |
 | Отрисовка, генератор Codex | Встроенный **ImageGen · `gpt-image-2`** | Выбор по умолчанию. Модель изображения указана в документации Codex. Игра просит одну горизонтальную картинку 3:2. Размер, качество и приоритет отдельными параметрами не передаются. [Документация ImageGen](https://learn.chatgpt.com/docs/image-generation) |
 | Отрисовка, генератор OpenRouter | Модель из списка ниже, по умолчанию **FLUX 3.1** (`black-forest-labs/flux-3-1-image`) | Генератор, модель и токен выбирает ведущий в «Настройках». Запрос уходит напрямую из сервера игры, без Codex. |
-| Сходство и резервная проверка слов | Модель по умолчанию **Codex CLI**, с двумя приложенными JPEG | Выбор модели в коде не закреплён. Когда CLI печатает модель и уровень рассуждения, сервер передаёт их в оценку и браузер показывает их в истории. |
+| Сходство и резервная проверка слов, Codex | Модель по умолчанию **Codex CLI**, с двумя приложенными JPEG. В Codex CLI 0.163.0 это `gpt-6.1-terra` с `low` | Выбор модели в коде не закреплён. Когда CLI печатает модель и уровень рассуждения, сервер передаёт их в оценку и браузер показывает их в истории. |
+| Сходство и резервная проверка слов, OpenRouter | **GPT-6.1 Terra** (`openai/gpt-6.1-terra`), `reasoning.effort: "low"`, через Chat Completions OpenRouter | `judgeModels.openrouter` в `local-services.mjs`. Ведущий выбирает в «Настройках → Оценка картинок»: `auto` (по умолчанию) — Codex, а при его сбое OpenRouter; `codex` или `openrouter` — только один судья. Та же модель, что у Codex по умолчанию, поэтому оценки близки. |
 | Демо | Предустановленные JPEG и оценка | Вызовы Codex, Whisper, ImageGen и OpenRouter во время демо не выполняются. |
 
-Codex CLI запускается через `codex exec` с авторизацией ChatGPT и ожидает результат по JSON Schema. `OPENAI_API_KEY`, `CODEX_API_KEY` и `OPENROUTER_API_KEY` исключаются из окружения дочернего процесса. Подготовка через Codex и судейство ограничены 135 секундами, подготовка через DeepSeek — 30 секундами. Генерация через Codex ограничена 285 секундами и проверяет, что возвращённый файл находится внутри каталога `generated_images`. Генерация через OpenRouter ограничена 120 секундами. Результат любого генератора FFmpeg переводит в JPEG длинной стороной до 1536 пикселей перед передачей браузеру.
+Codex CLI запускается через `codex exec` с авторизацией ChatGPT и ожидает результат по JSON Schema. `OPENAI_API_KEY`, `CODEX_API_KEY` и `OPENROUTER_API_KEY` исключаются из окружения дочернего процесса. Подготовка через Codex и судейство через Codex ограничены 135 секундами, в режиме `auto` Codex-судью ждут 75 секунд. Подготовка через DeepSeek ограничена 30 секундами, судья OpenRouter — 60 секундами. Генерация через Codex ограничена 285 секундами и проверяет, что возвращённый файл находится внутри каталога `generated_images`. Генерация через OpenRouter ограничена 120 секундами. Результат любого генератора FFmpeg переводит в JPEG длинной стороной до 1536 пикселей перед передачей браузеру.
 
 ### Подготовка через OpenRouter
 
@@ -304,6 +313,34 @@ Codex CLI запускается через `codex exec` с авторизаци
 
 Список и параметры задаёт `openRouterModels`. Каталог параметров модели доступен в `GET https://openrouter.ai/api/v1/images/models`. Параметр вне каталога модели OpenRouter отклоняет с `400`. Ошибки переводятся в русские сообщения общей функцией `openRouterError()`: неверный токен (`401`), нехватка баланса или лимит ключа (`402`, `403` с `limit_source`), модерация (`metadata.reasons` или `flagged_input`), частота запросов (`429`), тайм-аут (`408`, `524`), ответ без картинки или ошибка в теле ответа `200`. Текст ошибки от OpenRouter и токен в ответ браузеру не попадают. Для Images API OpenRouter требует на балансе больше $1.
 
+### Судейство через OpenRouter и запасной судья
+
+Сервер отправляет `POST {OPENROUTER_BASE_URL}/chat/completions` с `Authorization: Bearer` и телом:
+
+```json
+{
+  "model": "openai/gpt-6.1-terra",
+  "messages": [{ "role": "user", "content": [
+    { "type": "text", "text": "<judgeInstructions + проверка слов при wordReview>" },
+    { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,<оригинал>" } },
+    { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,<результат>" } }
+  ] }],
+  "response_format": { "type": "json_schema", "json_schema": { "name": "judge", "strict": true, "schema": "<та же схема, что у Codex>" } },
+  "reasoning": { "effort": "low", "exclude": true },
+  "provider": { "sort": "latency", "require_parameters": true, "data_collection": "deny" }
+}
+```
+
+Инструкция `judgeInstructions` и схема общие с Codex, включая `violations` при `wordReview`. Ответ любого судьи проверяет `checkJudgeAnswer()`: три целых балла 0–100, непустое пояснение и цитаты при проверке слов. Ошибки разбирает `openRouterError()` с советами для оценки. Токен в ответ браузеру не попадает.
+
+Режим `auto` в `judge()` из `server.mjs`:
+
+1. В начале запроса сервер запоминает режим и токен. Смена настроек во время оценки действует со следующей оценки.
+2. Codex получает запрос с тайм-аутом 75 секунд вместо 135, чтобы запасному судье хватило времени.
+3. Любая ошибка Codex переводит тот же запрос в OpenRouter: лимит ChatGPT (`429`, `codex exec` печатает «You’ve hit your usage limit… try again at 6:41 PM.», время сброса попадает в текст), тайм-аут (`504`), нет CLI или входа (`503`), сбой запуска или сети (`502`), ответ не по схеме (`502`), занятый другим шагом Codex (`409`). Закрытая вкладка браузера запрос не продолжает.
+4. Оценка запасного судьи записывается с `judgeProvider: "openrouter"`, `judgeFallback: true` и `judgeFallbackReason`. История показывает «Судья: OpenRouter · openai/gpt-6.1-terra (low) (запасной)», сервер пишет предупреждение в консоль.
+5. Без токена `auto` работает как `codex`: ошибка Codex возвращается как раньше. Если упал и запасной судья, ответ содержит тексты обеих ошибок.
+
 ### Передача данных
 
 | Потребитель | Какие данные получает |
@@ -313,9 +350,10 @@ Codex CLI запускается через `codex exec` с авторизаци
 | OpenRouter и провайдер DeepSeek при подготовке | Расшифровка и слова текущей карточки с той же инструкцией, если выбрана подготовка через DeepSeek. Запрос авторизуется токеном OpenRouter, `data_collection: "deny"` исключает провайдеров, которые хранят данные запроса. Картинки, имя игрока и турнирные результаты не передаются. |
 | Codex и ImageGen при генерации | Промпт с описанием игрока, если выбран генератор Codex. Оригинал, имя игрока и турнирные результаты в этот вызов не передаются. |
 | OpenRouter и провайдер выбранной модели при генерации | Промпт с описанием игрока и английской инструкцией, если выбран генератор OpenRouter. Запрос авторизуется токеном OpenRouter. Оригинал, имя игрока, турнирные результаты и данные Codex не передаются. |
-| Codex при судействе | Оригинал и результат в этом порядке. Расшифровка и список слов передаются дополнительно только для резервной проверки. |
+| Codex при судействе | Оригинал и результат в этом порядке, если выбран судья Codex или `auto`. Расшифровка и список слов передаются дополнительно только для резервной проверки. |
+| OpenRouter и провайдер модели судьи | Оригинал и результат в этом порядке в виде JPEG data URL, если выбран судья OpenRouter или в режиме `auto` Codex не справился. Расшифровка и список слов передаются дополнительно только для резервной проверки. `data_collection: "deny"` исключает провайдеров, которые хранят данные запроса. Имя игрока и турнирные результаты не передаются. |
 
-Описание игрока и надписи на изображениях используются как данные игры. Системные инструкции формируются сервером. Сравнение расходует лимит подписки Codex. Подготовка и генерация расходуют лимит Codex или баланс OpenRouter в зависимости от выбора ведущего.
+Описание игрока и надписи на изображениях используются как данные игры. Системные инструкции формируются сервером. Подготовка, генерация и сравнение расходуют лимит Codex или баланс OpenRouter в зависимости от выбора ведущего. В режиме `auto` сравнение тратит баланс OpenRouter только при сбое Codex.
 
 ## Замеры и выбор моделей
 
@@ -331,6 +369,7 @@ Codex CLI запускается через `codex exec` с авторизаци
 | Генерация | Codex ImageGen | 35–57 с. Сам `gpt-image-2` рисует 25–32 с, остальное — запуск `codex exec` и два хода агента. |
 | Генерация | OpenRouter | FLUX 3.1 6–9 с, GPT Image 2.6 Flare 7,4–8 с, MAI-Image 2.7 Flash 12,5–13 с, GPT Image 2 13,5–14 с, Nano Banana 2.1 14–18 с |
 | Судейство | Codex | 16–25 с |
+| Судейство | GPT-6.1 Terra через OpenRouter, 8 декабря 2026 | 2,7–5,4 с, медиана 3,8 с на 14 запросах |
 
 Весь ход от конца речи до оценки: всё через Codex — около 1,5–2 минут; Flare и подготовка через Codex — 46,7 с; Flare и DeepSeek — 15,9 с до судейства и около 32 с вместе с ним.
 
@@ -360,9 +399,30 @@ Codex CLI запускается через `codex exec` с авторизаци
 
 Проверка трёх букв появилась после этого прогона: и Codex, и DeepSeek засчитывали описательные обороты, например «двух досках» как «лыжи» и «оранжевого» как «рыжий». Разворот полей добавлен из-за DeepSeek, который иногда возвращает `{word: «Снеговичок», heard: «снеговик»}`. Оставшиеся ошибки DeepSeek: однокоренное прилагательное «космическом» засчитано как «космос» и один пустой список нарушений. У Codex — пропуск «ракетки» и решение, что «Нарисуй… нет, всё» содержит описание. Промпты DeepSeek ближе к словам игрока, у Codex глаже, но иногда теряют детали.
 
+### Судья: OpenRouter против Codex
+
+Замер от 8 декабря 2026. Эталон — оценки Codex-судьи (`gpt-6.1-terra`, `low`) из IndexedDB для трёх пар из `history/`: «Снеговик на кухне» с картинкой Codex (`comparisons/snowman/01-…`), «Пингвин за рулём» с первой попыткой Flare, где за рулём девушка (`comparisons/penguin/01a-…`), и «Енот в сугробе» из хода `5b0094f3`. Новые оценки Codex получить не удалось: во время замера Codex отвечал лимитом ChatGPT. Кандидаты получили ту же инструкцию и схему через `judgeOpenRouter()`, уровень рассуждения `low`. Сходство — по формуле игры.
+
+| Пара | Codex (сюжет/композиция/вид → сходство) | GPT-6.1 Terra, два прогона | GPT-6 Luna | Gemini 4 Hydrogen |
+| --- | --- | --- | --- | --- |
+| Снеговик · Codex ImageGen | 76/58/77 → 72 | 72/62/78 → 70; 72/62/80 → 71 | 66 | 69 |
+| Пингвин · девушка за рулём | 25/15/25 → 23 | 25/10/20 → 21; 25/15/28 → 23 | 27 | — |
+| Енот · ход `5b0094f3` | 68/78/55 → 69 | 68/78/50 → 68; 70/83/52 → 71 | 59 | — |
+| Отклонение от Codex | — | в среднем 1,3 п. п., максимум 2, без систематического сдвига | 6,7 п. п. | 3 п. п. |
+
+На шести других парах из `comparisons/` без эталона Codex модели расставили картинки почти одинаково, различался только порядок двух лучших снеговиков. Luna ставила в среднем на 6 пунктов ниже Terra, Hydrogen — на 4. Пара из чужих карточек (оригинал снеговика и пингвин) получила 1–12, то есть шкала не завышает несходные картинки.
+
+| Модель | Время | Цена за оценку | Итог |
+| --- | --- | --- | --- |
+| `openai/gpt-6.1-terra` | 2,7–5,4 с | $0.0045, при попадании в кэш $0.0007 | Выбрана: та же модель, что у Codex, и ближе всех к его оценкам. |
+| `openai/gpt-6-luna` | 2,8–4,7 с | $0.0005 | В 9 раз дешевле, но занижает до 10 пунктов. |
+| `google/gemini-4-hydrogen` | 8,8–20,8 с | $0.009 | Медленнее и дороже, без выигрыша в точности. |
+
+Проверка слов судьёй OpenRouter на тексте «Снеговичок в цилиндре жарит блинчики…, нос морковкой» нашла «Снеговичок», «блинчики» и «морковкой» и не засчитала «цилиндр» за «шляпу». Инструкция судьи не менялась: систематического расхождения нет. Калибровка стоила $0.12 по `usage.cost`, включая отброшенных кандидатов.
+
 ### Расход и лимиты
 
-- Живые вызовы Codex в подготовке, ImageGen и судействе расходуют лимит подписки ChatGPT. Когда он кончается, `codex exec` печатает время сброса, сервер отвечает `429`, и ход останавливается на этом этапе до сброса. Судейство пока всегда идёт через Codex.
+- Живые вызовы Codex в подготовке, ImageGen и судействе расходуют лимит подписки ChatGPT. Когда он кончается, `codex exec` печатает время сброса, сервер отвечает `429` с этим временем, и ход останавливается на этом этапе до сброса. Исключение — судейство в режиме `auto` с токеном OpenRouter: оценку сразу делает запасной судья. Турнир на 30 ходов целиком через судью OpenRouter стоит около $0.14.
 - OpenRouter возвращает цену в `usage.cost` каждого ответа, игра её не сохраняет. Общий расход ключа показывает `GET https://openrouter.ai/api/v1/key`. Поштучного списка запросов картинок по API нет: Images API не возвращает id запроса, а отчёту активности нужен управляющий ключ.
 
 ## Сходство, штрафы и история
@@ -384,7 +444,7 @@ Codex CLI запускается через `codex exec` с авторизаци
 | `$CODEX_HOME/generated_images/` или `~/.codex/generated_images/` | Сохранённые Codex оригиналы генерации до нормализации и архивирования. |
 | Системная папка временных файлов | `ng-game-*` для Codex, изображений и Whisper. `ng-game-app-audio-*` для записей Swift. Обработка и очистка принадлежат серверу. |
 | `.audio-helper/` | Локально собранный и подписанный `NGGameAudio.app`, а также кэш сборки. Исходники и конфигурация помощника лежат в `native/`. |
-| `.local-settings.json` | `{imageProvider, openRouterModel, prepareProvider, openRouterApiKey?}`. Права `600`, запись через временный файл и переименование. Без файла и при ошибке чтения подготовка и генерация идут через Codex, файл без `prepareProvider` оставляет подготовку в Codex. Сохранённый токен важнее `OPENROUTER_API_KEY`. |
+| `.local-settings.json` | `{imageProvider, openRouterModel, prepareProvider, judgeProvider, openRouterApiKey?}`. Права `600`, запись через временный файл и переименование. Без файла и при ошибке чтения подготовка и генерация идут через Codex, а судья — в режиме `auto`. Файл без `prepareProvider` оставляет подготовку в Codex, без `judgeProvider` — читается как `auto`, то есть Codex с запасным OpenRouter при сохранённом токене. Сохранённый токен важнее `OPENROUTER_API_KEY`. |
 
 | Переменная | Значение по умолчанию и назначение |
 | --- | --- |
@@ -395,6 +455,6 @@ Codex CLI запускается через `codex exec` с авторизаци
 | `WHISPER_BIN` | `whisper-cli` из `PATH`. |
 | `WHISPER_MODEL` | Если не задана, используется порядок Large v3 → Medium q5_0. Для ручного выбора указывайте путь к файлу модели. |
 | `OPENROUTER_API_KEY` | Не задан. Резервный токен OpenRouter, если в настройках игры токен не сохранён. |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1`. Позволяет направить подготовку и генерацию на локальный мок при проверках. |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1`. Позволяет направить подготовку, генерацию и судейство на локальный мок при проверках. |
 
 Можно задать переменные в окружении или в локальном `.env`. `.env`, `.local-settings.json`, сборка помощника и картинки сыгранных ходов исключены из Git.
