@@ -145,6 +145,7 @@
           </div>
           <p id="round-audio-source" class="deck-status"></p>
           <p id="deck-status" class="deck-status"></p>
+          <p id="tournament-status" class="tournament-status" role="status" hidden></p>
           <p id="round-error" class="inline-error" role="alert" hidden></p>
         </section>
 
@@ -162,6 +163,12 @@
           <div class="standings-actions">
             <button id="open-scoreboard" type="button" class="button tiny scoreboard-button"><span aria-hidden="true">⛶</span> Таблица на весь экран</button>
             <button id="open-history" type="button" class="button tiny history-button" hidden>История ходов</button>
+            <button id="open-finale" type="button" class="button tiny finale-button"><span aria-hidden="true">♛</span> Подвести итоги</button>
+            <button id="finish-tournament" type="button" class="button tiny finish-tournament">Завершить турнир</button>
+          </div>
+          <div class="export-actions" aria-label="Экспорт итогов турнира">
+            <button type="button" class="button tiny" data-export="png">Скачать PNG</button>
+            <button type="button" class="button tiny" data-export="csv">Скачать CSV</button>
           </div>
         </section>
       </aside>
@@ -191,6 +198,46 @@
           <input id="zero-when-all-words" type="checkbox" checked>
           <span>Все запретные слова → 0 очков за ход</span>
         </label>
+        <label class="checkbox-field">
+          <input id="sound-enabled" type="checkbox" checked>
+          <span>Звуки: тиканье на последних 10 секундах, гонг, фанфары</span>
+        </label>
+        <label for="sound-volume">Громкость звуков</label>
+        <div class="inline-field">
+          <input id="sound-volume" type="range" min="0" max="100" step="5" value="70">
+          <button id="test-sound" type="button" class="button tiny">Проверить</button>
+        </div>
+        <label for="deal-order">Выдача карточек</label>
+        <select id="deal-order">
+          <option value="random">Случайно</option>
+          <option value="library">По порядку библиотеки</option>
+        </select>
+        <small>По порядку — первая включённая и ещё не выданная карточка из библиотеки.</small>
+        <label for="round-limit">Раундов в турнире</label>
+        <select id="round-limit">
+          <option value="">Без ограничения — пока есть карточки</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8">8</option>
+          <option value="9">9</option>
+          <option value="10">10</option>
+          <option value="11">11</option>
+          <option value="12">12</option>
+          <option value="13">13</option>
+          <option value="14">14</option>
+          <option value="15">15</option>
+          <option value="16">16</option>
+          <option value="17">17</option>
+          <option value="18">18</option>
+          <option value="19">19</option>
+          <option value="20">20</option>
+        </select>
+        <small id="round-limit-hint" class="round-limit-hint" aria-live="polite">Раунд — каждый участник делает по одному ходу.</small>
         <label for="prepare-provider">Подготовка промпта и проверка слов</label>
         <select id="prepare-provider">
           <option value="codex">Codex · GPT-6 Luna</option>
@@ -220,6 +267,15 @@
             <small id="engine-status">Проверяем доступность</small>
           </div>
           <button id="check-local" type="button" class="button tiny">Проверить</button>
+        </div>
+        <div class="backup-section">
+          <h3>Резервная копия</h3>
+          <small>JSON-файл с участниками, очками, ходами, настройками и библиотекой карточек вместе с загруженными картинками. Пары картинок из папки <code>history/</code> на сервере и токен OpenRouter в копию не входят.</small>
+          <div class="backup-actions">
+            <button id="save-backup" type="button" class="button tiny">Сохранить резервную копию</button>
+            <button id="restore-backup" type="button" class="button tiny">Восстановить из копии</button>
+            <input id="backup-file" type="file" accept="application/json,.json" hidden>
+          </div>
         </div>
         <p id="settings-message" class="settings-message" role="status" hidden></p>
       </div>
@@ -304,11 +360,67 @@
     <div class="dialog-heading">
       <h2 id="scoreboard-title"><span class="heading-mark" aria-hidden="true">♛</span> Таблица турнира</h2>
       <span id="scoreboard-summary" class="scoreboard-summary"></span>
+      <div class="export-actions" aria-label="Экспорт итогов турнира">
+        <button type="button" class="button tiny" data-export="png">Скачать PNG</button>
+        <button type="button" class="button tiny" data-export="csv">Скачать CSV</button>
+      </div>
+      <button id="scoreboard-finale" type="button" class="button tiny finale-button"><span aria-hidden="true">♛</span> Подвести итоги</button>
       <button id="close-scoreboard" type="button" class="button icon" aria-label="Закрыть таблицу турнира">×</button>
     </div>
     <div class="scoreboard-body">
       <p id="scoreboard-empty" class="scoreboard-empty" hidden></p>
       <table id="scoreboard-table" class="scoreboard-table"></table>
+    </div>
+  </dialog>
+
+  <!-- Шоу: выход результата хода и финал турнира -->
+  <dialog id="reveal-dialog" class="show-dialog reveal-dialog" aria-labelledby="reveal-title">
+    <div class="show-inner">
+      <header class="show-heading">
+        <div>
+          <p id="reveal-eyebrow" class="eyebrow"></p>
+          <h2 id="reveal-title"></h2>
+        </div>
+        <button id="close-reveal" type="button" class="button icon" aria-label="Закрыть результат хода">×</button>
+      </header>
+      <div class="reveal-pictures">
+        <figure><img id="reveal-target" alt="Оригинал"><figcaption>Оригинал</figcaption></figure>
+        <figure><img id="reveal-generated" alt="Картинка ИИ"><figcaption>Картинка ИИ</figcaption></figure>
+      </div>
+      <div class="reveal-board">
+        <div class="reveal-percent" aria-hidden="true"><strong id="reveal-percent">0</strong><span>%</span><small>сходство</small></div>
+        <div id="reveal-metrics" class="reveal-metrics"></div>
+        <div class="reveal-outcome">
+          <div id="reveal-penalties" class="reveal-penalties"></div>
+          <p id="reveal-total" class="reveal-total"></p>
+        </div>
+      </div>
+      <p id="reveal-status" class="sr-only" role="status"></p>
+      <div class="show-actions">
+        <button id="reveal-skip" type="button" class="button subtle">Показать сразу</button>
+        <button id="reveal-scoreboard" type="button" class="button primary">К таблице →</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="finale-dialog" class="show-dialog finale-dialog" aria-labelledby="finale-title">
+    <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
+    <div class="show-inner">
+      <header class="show-heading">
+        <div>
+          <p class="eyebrow"><span aria-hidden="true">✦</span> Финал турнира</p>
+          <h2 id="finale-title">Итоги турнира</h2>
+        </div>
+        <button id="close-finale" type="button" class="button icon" aria-label="Закрыть итоги">×</button>
+      </header>
+      <p id="finale-empty" class="finale-empty" hidden></p>
+      <ol id="podium" class="podium" aria-label="Пьедестал"></ol>
+      <ul id="nominations" class="nominations" aria-label="Номинации"></ul>
+      <p id="finale-status" class="sr-only" role="status"></p>
+      <div class="show-actions">
+        <button id="finale-replay" type="button" class="button outline">Показать ещё раз</button>
+        <button id="finale-done" type="button" class="button primary">Закрыть</button>
+      </div>
     </div>
   </dialog>
 
