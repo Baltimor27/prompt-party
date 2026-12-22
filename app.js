@@ -2005,7 +2005,7 @@ function drawStandings(ranking) {
   context.fillStyle = colors.gold;
   context.font = '700 13px ' + sans;
   context.letterSpacing = '3px';
-  context.fillText('НГ ИГРА · ИТОГИ ТУРНИРА', left + 48, 74);
+  context.fillText('PROMPT PARTY · ИТОГИ ТУРНИРА', left + 48, 74);
   context.letterSpacing = '0px';
   context.textBaseline = 'alphabetic';
   context.font = '400 50px ' + serif;
@@ -2198,7 +2198,7 @@ function readBackup(text) {
 }
 
 $('save-backup').addEventListener('click', () => {
-  const backup = { format: backupFormat, version: backupVersion, app: 'НГ игра', savedAt: new Date().toISOString(), state };
+  const backup = { format: backupFormat, version: backupVersion, app: 'Prompt Party', savedAt: new Date().toISOString(), state };
   downloadBlob(new Blob([JSON.stringify(backup)], { type: 'application/json' }), 'ng-igra-backup-' + fileStamp() + '.json');
   notice('Копия сохранена: ' + backupSummary(state) + '. Картинки из history/ в неё не входят.');
 });

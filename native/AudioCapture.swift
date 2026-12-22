@@ -70,7 +70,7 @@ func record(appID: String, to path: String) throws {
     let description = CATapDescription(monoMixdownOfProcesses: try audioProcesses(for: appID))
     description.bundleIDs = [appID]
     description.isProcessRestoreEnabled = true
-    description.name = "НГ игра — звук приложения"
+    description.name = "Prompt Party — звук приложения"
     description.isPrivate = true
     description.isExclusive = false
     description.muteBehavior = .unmuted

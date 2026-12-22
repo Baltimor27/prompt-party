@@ -7,7 +7,7 @@
   <key>CFBundleIdentifier</key>
   <string>local.nggame.audio</string>
   <key>CFBundleName</key>
-  <string>НГ игра — захват звука</string>
+  <string>Prompt Party — захват звука</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>
@@ -15,6 +15,6 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>НГ игра записывает звук выбранного приложения во время раунда, чтобы распознать ответ игрока.</string>
+  <string>Prompt Party записывает звук выбранного приложения во время раунда, чтобы распознать ответ игрока.</string>
 </dict>
 </plist>

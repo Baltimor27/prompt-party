@@ -593,5 +593,5 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`НГ игра запущена на http://localhost:${port}`);
+  console.log(`Prompt Party запущена на http://localhost:${port}`);
 });
