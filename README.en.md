@@ -2,9 +2,12 @@
 
 [Русский](README.md) · **English**
 
-**Describe a picture in 35 seconds without saying five forbidden words.** AI draws what you describe. The player with the most points across all rounds wins.
+**Can you describe a snowman making pancakes without saying “snowman” or “pancakes”?**
 
-125 cards in English and Russian · Voice or text · In person or on a call
+When your turn starts, a surprise picture appears with five forbidden words. You have **35 seconds** (adjustable) to describe it aloud or in writing. AI draws what you describe. Half the fun is seeing the pictures side by side and finding out what it thought you meant. The closer the match, the more points you score.
+
+- **In person**, take turns at one computer, with or without a host.
+- **On Zoom or Kontur Talk**, the host shares the screen and selects the call app as the audio source. Players describe the pictures over the call, and the game picks up their voices directly from the app.
 
 [Quick start](#quick-start) · [Scoreboard and scoring](#scoreboard-and-scoring) · [Model settings](#model-settings) · [Voice](#voice) · [Mac and Windows setup](docs/PLATFORMS.md#setup)
 
@@ -12,7 +15,7 @@
 
 ## Quick start
 
-Only the host needs [Node.js 22+](https://nodejs.org/) and Git. Node.js 24 is recommended. Share the game window with the players. Tested on macOS. Windows x64 support is experimental.
+Install [Node.js 22+](https://nodejs.org/) and Git on one computer. Node.js 24 is recommended. Tested on macOS. Windows x64 support is experimental.
 
 ```sh
 git clone https://github.com/Baltimor27/prompt-party.git
