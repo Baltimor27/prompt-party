@@ -10,12 +10,12 @@
 
 ## Quick start
 
-Only the host needs [Node.js 22+](https://nodejs.org/) and Git. Share the game window with the players. Tested on macOS. Windows x64 support is experimental.
+Only the host needs [Node.js 22+](https://nodejs.org/) and Git. Node.js 24 is recommended. Share the game window with the players. Tested on macOS. Windows x64 support is experimental.
 
 ```sh
 git clone https://github.com/Baltimor27/prompt-party.git
 cd prompt-party
-node server.mjs
+node --use-bundled-ca server.mjs
 ```
 
 Open [localhost:4173](http://localhost:4173), switch **RU → EN**, and try **Demo round**. No account or microphone is needed for the demo.

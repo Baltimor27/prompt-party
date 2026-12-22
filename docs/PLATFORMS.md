@@ -4,11 +4,11 @@
 
 ## Проверка и установка
 
-Из папки игры в Terminal или PowerShell запусти `node setup.mjs`. Команда показывает найденные пути и доступность помощника, без установки и сетевых запросов. Она не проверяет вход в ChatGPT и не записывает звук. Нужен **Node.js 22+**.
+Из папки игры в Terminal или PowerShell запусти `node setup.mjs`. Команда показывает найденные пути и доступность помощника, без установки и сетевых запросов. Она не проверяет вход в ChatGPT и не записывает звук. Нужен **Node.js 22+**. Рекомендуем Node.js 24. Если используешь nvm на Mac, выполни `nvm use` из папки проекта. Версия указана в `.nvmrc`.
 
 | Что нужно | Команда |
 | --- | --- |
-| Демо | `node server.mjs` → [localhost:4173](http://localhost:4173) |
+| Демо | `node --use-bundled-ca server.mjs` → [localhost:4173](http://localhost:4173) |
 | Текстовый ход через OpenRouter | Выбери OpenRouter для всех этапов и сохрани токен |
 | Подписка ChatGPT | `node setup.mjs --install --codex`, затем `codex login` |
 | Микрофон | `node setup.mjs --install --voice` |
@@ -41,7 +41,7 @@ WHISPER_MODEL="D:/Models/ggml-large-v3.bin"
 
 ## Setup
 
-Run `node setup.mjs` in the project folder with Node.js 22+. It checks file locations without downloading anything. Start with `node server.mjs` and open [localhost:4173](http://localhost:4173). Demo mode needs no account. Text play with all three providers set to OpenRouter requires one API key.
+Run `node setup.mjs` in the project folder with Node.js 22+ (24 recommended). For nvm on macOS, run `nvm use` in the project folder. It checks file locations without downloading anything. Start with `node --use-bundled-ca server.mjs` and open [localhost:4173](http://localhost:4173). Demo mode needs no account. Text play with all three providers set to OpenRouter requires one API key.
 
 | Explicit command | Installs missing components |
 | --- | --- |
