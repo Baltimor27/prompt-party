@@ -466,3 +466,11 @@ html:has(.show-dialog[open]) { overflow: hidden; }
 #start.finale-start { box-shadow: 0 0 0 3px #f0c77e33, 0 0 28px #f0c77e55; }
 .finish-tournament { color: var(--muted); }
 .finish-tournament.resume { color: var(--gold); border-color: #6c6649; }
+
+#language { width: auto; padding: 7px 8px; font-size: 13px; font-weight: 650; }
+#language:disabled { opacity: .6; }
+@media (max-width: 760px) {
+  .masthead-inner { flex-wrap: wrap; gap: 8px; padding-block: 9px; }
+  .masthead nav { flex-wrap: wrap; }
+  .brand-role { display: none; }
+}

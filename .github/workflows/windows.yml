@@ -1,0 +1,25 @@
+name: Windows platform checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compile WASAPI helper
+        shell: cmd
+        run: native\windows\build.cmd
+      - name: Check platform detection and helper protocol
+        run: |
+          node setup.mjs
+          node --test tests/platform.test.mjs
+      - name: Check game server and cards
+        run: node --test tests/api.test.mjs tests/library.test.mjs

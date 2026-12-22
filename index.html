@@ -22,6 +22,10 @@
     <div class="shell masthead-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Prompt Party <span class="brand-role">Панель ведущего</span></div>
       <nav aria-label="Управление игрой">
+        <select id="language" aria-label="Язык игры" title="Язык игры">
+          <option value="ru" lang="ru">RU</option>
+          <option value="en" lang="en">EN</option>
+        </select>
         <button id="library" class="button outline" type="button">Карточки</button>
         <button id="demo" class="button subtle" type="button">▷ <span>Демо-раунд</span></button>
         <button id="settings" class="button outline" type="button"><span aria-hidden="true">⚙</span> Настройки</button>
@@ -194,6 +198,12 @@
           <button id="refresh-audio-apps" type="button" class="button tiny">Обновить</button>
         </div>
         <small id="audio-source-status">Чтобы записать звук программы, запустите её и выберите здесь.</small>
+        <label for="speech-language">Язык карточек и речи</label>
+        <select id="speech-language">
+          <option value="auto">Как интерфейс</option>
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
         <label class="checkbox-field">
           <input id="zero-when-all-words" type="checkbox" checked>
           <span>Все запретные слова → 0 очков за ход</span>
@@ -265,7 +275,7 @@
             <input id="openrouter-key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="sk-or-…">
             <button id="remove-openrouter-key" type="button" class="button tiny danger" hidden>Удалить токен</button>
           </div>
-          <small id="openrouter-key-status">Токен хранится на этом Mac и не передаётся в браузер.</small>
+          <small id="openrouter-key-status">Токен хранится на этом компьютере и не передаётся в браузер.</small>
         </div>
         <div class="engine-status">
           <div>

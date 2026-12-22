@@ -3,19 +3,20 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { audioHelper, audioStatus } from './platform.mjs';
 import { promisify } from 'node:util';
 import { HttpError } from './local-services.mjs';
 
 const exec = promisify(execFile);
-const helper = fileURLToPath(new URL('./.audio-helper/NGGameAudio.app/Contents/MacOS/NGGameAudio', import.meta.url));
+const helper = audioHelper();
 
 export function applicationAudio(transcribe) {
   let active;
 
   async function list() {
+    if (!audioStatus().supported) return { applications: [] };
     try {
-      const { stdout } = await exec(helper, ['list'], { timeout: 5000 });
+      const { stdout } = await exec(helper, ['list'], { timeout: 5000, windowsHide: true });
       return { applications: JSON.parse(stdout) };
     } catch (error) {
       if (error.code === 'ENOENT') throw new HttpError(503, 'Модуль записи приложений пока не собран.');
@@ -39,6 +40,7 @@ export function applicationAudio(transcribe) {
   }
 
   async function start(appID, duration, signal) {
+    if (!audioStatus().supported) throw new HttpError(503, 'Запись приложений недоступна на этой системе.');
     if (typeof appID !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9.-]{1,149}$/.test(appID)) {
       throw new HttpError(400, 'Выберите приложение для записи.');
     }
@@ -58,7 +60,7 @@ export function applicationAudio(transcribe) {
       session.path = join(session.directory, 'round.wav');
       if (signal?.aborted) throw new HttpError(408, 'Запуск записи отменён.');
 
-      const child = spawn(helper, ['record', appID, session.path]);
+      const child = spawn(helper, ['record', appID, session.path], { windowsHide: true });
       session.child = child;
       child.stdin.on('error', () => {});
       child.stderr.on('data', chunk => { session.error = (session.error + chunk).slice(-2000); });
@@ -78,13 +80,13 @@ export function applicationAudio(transcribe) {
 
       const ready = await new Promise(resolve => {
         session.cutoff = setTimeout(() => {
-          session.error = 'Подтвердите в macOS разрешение на запись системного аудио и повторите.';
+          session.error = process.platform === 'win32' ? 'Не удалось подключиться к программе.' : 'Подтвердите в macOS разрешение на запись системного аудио и повторите.';
           stop(session);
         }, 25_000).unref();
         let output = '';
         child.stdout.on('data', chunk => {
           output = (output + chunk).slice(-100);
-          if (!session.ready && output.includes('READY\n')) {
+          if (!session.ready && /(?:^|\n)READY\r?\n/.test(output)) {
             session.ready = true;
             clearTimeout(session.cutoff);
             resolve(!session.stopping);
@@ -106,7 +108,7 @@ export function applicationAudio(transcribe) {
     }
   }
 
-  async function finish(id) {
+  async function finish(id, language) {
     const session = active;
     if (!session?.ready || session.id !== id) {
       throw new HttpError(404, 'Запись приложения уже завершена или недоступна.');
@@ -117,8 +119,8 @@ export function applicationAudio(transcribe) {
       const code = await session.done;
       if (code !== 0) throw new HttpError(502, session.error.trim() || 'Запись приложения прервалась.');
       const audio = await readFile(session.path);
-      if (audio.length < 1024) throw new HttpError(400, 'Приложение не передало звук. Проверьте источник и разрешение macOS.');
-      const result = await transcribe(audio);
+      if (audio.length < 1024) throw new HttpError(400, 'Приложение не передало звук. Проверьте источник и разрешение.');
+      const result = await transcribe(audio, language);
       if (result.transcript) await discard(session);
       return result;
     })();
@@ -134,5 +136,5 @@ export function applicationAudio(transcribe) {
     return { cancelled: true };
   }
 
-  return { list, start, finish, cancel };
+  return { status: audioStatus, list, start, finish, cancel };
 }

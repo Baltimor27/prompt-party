@@ -1,21 +1,18 @@
+import { baseCards, getLanguage, localizeCard, preserveCardDefaults, rememberLanguage, t, tr, translateError, translatePage } from './i18n.mjs';
 import { isRetiredLibraryCard, libraryCards, mergeLibraryCards } from './library-cards.mjs';
 
+import { validBackupState } from './backup.mjs';
+
 const $ = id => document.getElementById(id);
-const original = '/assets/original.jpg';
-const defaultWords = ['кот', 'ёлка', 'колпак', 'диско-шар', 'рыжий'];
+const original = baseCards[0].target;
 const penaltyPerWord = 15;
-const starterCards = [
-  { id: 'cat', name: 'Кот у ёлки', target: original, words: defaultWords },
-  { id: 'penguin', name: 'Пингвин за рулём', target: '/assets/penguin.jpg', words: ['пингвин', 'автобус', 'шарф', 'снег', 'водитель'] },
-  { id: 'snowman', name: 'Снеговик на кухне', target: '/assets/snowman.jpg', words: ['снеговик', 'кухня', 'блины', 'сковорода', 'морковь'] },
-  { id: 'rocket', name: 'Мандариновая ракета', target: '/assets/rocket.jpg', words: ['мандарин', 'ракета', 'космос', 'луна', 'звезда'] },
-  { id: 'raccoon', name: 'Енот в сугробе', target: '/assets/raccoon.jpg', words: ['енот', 'лыжи', 'снег', 'подарок', 'шапка'] },
-  ...libraryCards,
-];
-const demoText = 'Реалистичный горизонтальный снимок. На бордовом фоне сидит полосатый усатый зверёк с золотым конусом на голове. Слева от него хвойное деревце с огоньками, справа серебристая сфера из зеркалец. Под ними узорчатый ковёр.';
+const starterCards = [...baseCards, ...libraryCards];
+
+translatePage(document);
+const demoText = t('Реалистичный горизонтальный снимок. На бордовом фоне сидит полосатый усатый зверёк с золотым конусом на голове. Слева от него хвойное деревце с огоньками, справа серебристая сфера из зеркалец. Под ними узорчатый ковёр.');
 const demoRound = {
   target: original,
-  words: defaultWords,
+  words: localizeCard(baseCards[0]).words,
   generated: '/assets/demo.jpg',
   transcript: demoText,
   prompt: demoText,
@@ -25,7 +22,7 @@ const demoRound = {
     scene: 94,
     layout: 91,
     appearance: 78,
-    verdict: 'Совпали сюжет и расположение объектов. В результате кот серо-коричневый, шар крупнее, а у ёлки меньше украшений.',
+    verdict: t('Совпали сюжет и расположение объектов. В результате кот серо-коричневый, шар крупнее, а у ёлки меньше украшений.'),
   },
 };
 
@@ -35,6 +32,7 @@ const initialState = {
   dealtCardIds: [],
   duration: 20,
   audioApp: null,
+  speechLanguage: 'auto',
   zeroWhenAllWords: true,
   // Порядок выдачи: 'random' или 'library'. У старых сохранений поля нет, остаётся случайная выдача.
   dealOrder: 'random',
@@ -48,20 +46,20 @@ const initialState = {
   round: null,
 };
 const stages = {
-  ready: ['До старта', 'Ждём описание', 'После хода здесь появится картинка ИИ'],
-  arming: ['Микрофон', 'Включаем микрофон', 'Разрешите запись в браузере'],
-  'arming-app': ['Источник звука', 'Подключаем приложение', 'При первом запуске macOS может попросить разрешение'],
-  dealing: ['Подготовка', 'Готовим карточку', 'Картинка откроется вместе с таймером'],
-  resetting: ['Подготовка', 'Завершаем ход', 'Следующая карточка откроется на старте'],
-  recording: ['Идёт запись', 'Записываем описание', 'Можно закончить ход досрочно'],
-  typing: ['Ответ текстом', 'Ждём описание', 'Время на ответ идёт'],
-  transcribing: ['Обработка', 'Распознаём речь', 'Готовим расшифровку записи'],
-  preparing: ['Обработка', 'Готовим промпт', ''],
-  generating: ['Обработка', 'Рисуем картинку', ''],
-  judging: ['Сравнение', 'Сравниваем картинки', 'Оцениваем сюжет, композицию и внешний вид'],
-  failed: ['Пауза', 'Шаг прерван', 'Можно повторить или начать новый ход'],
-  scored: ['Готово', '', ''],
-  demo: ['Пример хода', '', ''],
+  ready: [t('До старта'), t('Ждём описание'), t('После хода здесь появится картинка ИИ')],
+  arming: [t('Микрофон'), t('Включаем микрофон'), t('Разрешите запись в браузере')],
+  'arming-app': [t('Источник звука'), t('Подключаем приложение'), t('При первом запуске система может попросить разрешение')],
+  dealing: [t('Подготовка'), t('Готовим карточку'), t('Картинка откроется вместе с таймером')],
+  resetting: [t('Подготовка'), t('Завершаем ход'), t('Следующая карточка откроется на старте')],
+  recording: [t('Идёт запись'), t('Записываем описание'), t('Можно закончить ход досрочно')],
+  typing: [t('Ответ текстом'), t('Ждём описание'), t('Время на ответ идёт')],
+  transcribing: [t('Обработка'), t('Распознаём речь'), t('Готовим расшифровку записи')],
+  preparing: [t('Обработка'), t('Готовим промпт'), ''],
+  generating: [t('Обработка'), t('Рисуем картинку'), ''],
+  judging: [t('Сравнение'), t('Сравниваем картинки'), t('Оцениваем сюжет, композицию и внешний вид')],
+  failed: [t('Пауза'), t('Шаг прерван'), t('Можно повторить или начать новый ход')],
+  scored: [t('Готово'), '', ''],
+  demo: [t('Пример хода'), '', ''],
 };
 const processingStages = ['transcribing', 'preparing', 'generating', 'judging', 'scored'];
 
@@ -78,6 +76,7 @@ let applicationRecording;
 let imageGeneration;
 let retry;
 let roundError = '';
+let storageError = '';
 let processing = false;
 let cardDraft;
 
@@ -99,18 +98,24 @@ async function load() {
   });
 }
 
-async function save() {
-  if (!db) return;
+async function save(snapshot = state) {
+  if (!db) return false;
   try {
     await new Promise((resolve, reject) => {
       const transaction = db.transaction('game', 'readwrite');
-      transaction.objectStore('game').put(state, 'current');
+      transaction.objectStore('game').put(snapshot, 'current');
       transaction.oncomplete = resolve;
       transaction.onabort = () => reject(transaction.error);
     });
+    if (storageError) {
+      storageError = '';
+      renderError();
+    }
+    return true;
   } catch {
-    roundError = 'Не удалось сохранить игру в браузере. Результат доступен до закрытия страницы.';
+    storageError = t('Не удалось сохранить игру в браузере. Результат доступен до закрытия страницы.');
     renderError();
+    return false;
   }
 }
 
@@ -120,10 +125,11 @@ async function api(path, body, signal) {
     headers: { 'Content-Type': body instanceof Blob ? body.type : 'application/json' },
     body: body instanceof Blob ? body : JSON.stringify(body),
   };
+  if (body instanceof Blob) options.headers['X-Game-Language'] = state.round?.language || 'ru';
   const response = await fetch('/api/' + path, { ...options, signal });
   const result = await response.json();
   if (!response.ok) {
-    const error = new Error(result.error || 'Ошибка запроса.');
+    const error = new Error(translateError(result.error) || t('Ошибка запроса.'));
     error.status = response.status;
     throw error;
   }
@@ -157,8 +163,8 @@ function formatDuration(seconds) {
 function renderProcessingTime() {
   const elapsed = Math.floor((performance.now() - phaseStartedAt) / 1000);
   const limit = phase === 'generating' && engines.imageGenerationTimeoutMs;
-  $('processing-time').textContent = 'Прошло ' + formatDuration(elapsed) +
-    (limit ? ' · лимит ' + formatDuration(Math.ceil(limit / 1000)) : '');
+  $('processing-time').textContent = t('Прошло ') + formatDuration(elapsed) +
+    (limit ? t(' · лимит ') + formatDuration(Math.ceil(limit / 1000)) : '');
 }
 
 function renderProcessingProgress() {
@@ -167,10 +173,10 @@ function renderProcessingProgress() {
   $('clock').hidden = steps >= 0;
   $('processing-progress').hidden = steps < 0;
   if (steps < 0) return;
-  $('processing-name').textContent = phase === 'scored' ? 'Ход обработан' : stages[phase][1];
+  $('processing-name').textContent = phase === 'scored' ? t('Ход обработан') : stages[phase][1];
   $('processing-percent').textContent = Math.round(100 * steps / total) + '%';
   $('processing-bar').value = steps;
-  $('processing-count').textContent = 'Завершено ' + steps + ' из ' + total + ' этапов';
+  $('processing-count').textContent = t('Завершено ') + steps + t(' из ') + total + t(' этапов');
   $('processing-time').hidden = phase === 'scored';
   if (phase !== 'scored') renderProcessingTime();
 }
@@ -242,36 +248,40 @@ function tournamentProgress(excludeId = null) {
 }
 
 function roundsWord(count) {
-  return plural(count, 'раунд', 'раунда', 'раундов');
+  return plural(count, t('раунд'), t('раунда'), t('раундов'));
+}
+
+function roundsAfterOf(count) {
+  return getLanguage() === 'en' ? roundsWord(count) : plural(count, 'раунда', 'раундов', 'раундов');
 }
 
 function progressLabel(progress) {
   if (progress.finished) {
-    return 'Турнир завершён · ' + (progress.limit
-      ? progress.completed + ' из ' + progress.limit + ' ' + plural(progress.limit, 'раунда', 'раундов', 'раундов')
+    return t('Турнир завершён · ') + (progress.limit
+      ? progress.completed + t(' из ') + progress.limit + ' ' + roundsAfterOf(progress.limit)
       : progress.completed + ' ' + roundsWord(progress.completed));
   }
-  const round = 'Раунд ' + progress.round + (progress.limit ? ' из ' + progress.limit : '');
-  return progress.players ? round + ' · ход ' + progress.turn + ' из ' + progress.players : round;
+  const round = t('Раунд ') + progress.round + (progress.limit ? t(' из ') + progress.limit : '');
+  return progress.players ? round + t(' · ход ') + progress.turn + t(' из ') + progress.players : round;
 }
 
 function finishedMessage(progress) {
   if (!progress.finished) return '';
   if (progress.allRoundsPlayed) {
-    return 'Турнир завершён: ' + (progress.limit === 1 ? 'сыгран 1 раунд' : 'сыграны все ' + progress.limit + ' ' + roundsWord(progress.limit)) +
-      '. Подведите итоги или увеличьте число раундов в настройках.';
+    return t('Турнир завершён: ') + (progress.limit === 1 ? t('сыгран 1 раунд') : t('сыграны все ') + progress.limit + ' ' + roundsWord(progress.limit)) +
+      t('. Подведите итоги или увеличьте число раундов в настройках.');
   }
-  return 'Турнир завершён досрочно' + (progress.limit ? ': сыграно ' + progress.completed + ' из ' + progress.limit + ' ' + plural(progress.limit, 'раунда', 'раундов', 'раундов') : '') +
-    '. Новые ходы не начинаются — нажмите «Продолжить турнир», чтобы вернуться к игре.';
+  return t('Турнир завершён досрочно') + (progress.limit ? t(': сыграно ') + progress.completed + t(' из ') + progress.limit + ' ' + roundsAfterOf(progress.limit) : '') +
+    t('. Новые ходы не начинаются — нажмите «Продолжить турнир», чтобы вернуться к игре.');
 }
 
 function restoreSavedGame(saved) {
-  const restored = { ...state, ...saved };
+  const restored = { ...structuredClone(initialState), ...saved };
   if (!Array.isArray(saved.cards)) {
     if (saved.target && saved.target !== original) {
       restored.cards = [...restored.cards, {
         id: 'imported-original',
-        name: 'Моя карточка',
+        name: t('Моя карточка'),
         target: saved.target,
         words: saved.words || [],
       }];
@@ -314,6 +324,7 @@ function restoreSavedGame(saved) {
 }
 
 function plural(count, one, few, many) {
+  if (getLanguage() === 'en') return Math.abs(count) === 1 ? one : many;
   const tens = Math.abs(count) % 100;
   const units = tens % 10;
   if (tens > 10 && tens < 20) return many;
@@ -323,7 +334,7 @@ function plural(count, one, few, many) {
 }
 
 function pointsWord(count) {
-  return plural(count, 'очко', 'очка', 'очков');
+  return plural(count, t('очко'), t('очка'), t('очков'));
 }
 
 function node(tag, className = '', ...children) {
@@ -367,21 +378,21 @@ function tournamentStandings() {
 }
 
 function turnSummary(turn) {
-  return (Number.isFinite(turn.score) ? turn.score + '%' : '—') + (turn.words ? ' · −' + turn.words + ' сл.' : '');
+  return (Number.isFinite(turn.score) ? turn.score + '%' : '—') + (turn.words ? ' · −' + turn.words + t(' сл.') : '');
 }
 
 function turnDescription(turn) {
-  return 'Ход ' + turn.number + ' — ' + turn.points + ' ' + pointsWord(turn.points) +
-    (Number.isFinite(turn.score) ? ', сходство ' + turn.score + '%' : '') +
-    ', запретных слов: ' + turn.words +
-    (turn.allWordsSpoken ? ', прозвучал весь список' : '') +
+  return t('Ход ') + turn.number + ' — ' + turn.points + ' ' + pointsWord(turn.points) +
+    (Number.isFinite(turn.score) ? t(', сходство ') + turn.score + '%' : '') +
+    t(', запретных слов: ') + turn.words +
+    (turn.allWordsSpoken ? t(', прозвучал весь список') : '') +
     (turn.cardName ? ' · ' + turn.cardName : '');
 }
 
 function placeBadge(player) {
   const badge = build(player.place ?? '—', 'span', 'rank-place');
   if (player.place && player.place <= 3) badge.classList.add('medal-' + player.place);
-  badge.setAttribute('aria-label', player.place ? player.place + ' место' : 'ещё без места');
+  badge.setAttribute('aria-label', player.place ? tr('{0} место', player.place) : t('ещё без места'));
   return badge;
 }
 
@@ -394,7 +405,7 @@ function similarityMeter(value) {
 
 function playerName(player, currentId) {
   return node('span', 'rank-name', build(player.name, 'strong'),
-    player.id === currentId ? build('ходит', 'span', 'current-tag') : null);
+    player.id === currentId ? build(t('ходит'), 'span', 'current-tag') : null);
 }
 
 function renderRankCard(player, currentId) {
@@ -406,18 +417,18 @@ function renderRankCard(player, currentId) {
   const total = node('span', 'rank-total', build(player.points, 'strong'), build(pointsWord(player.points), 'small'));
   card.append(node('div', 'rank-head', placeBadge(player), playerName(player, currentId), total));
   if (!played) {
-    card.append(build('Ещё не ходил', 'p', 'rank-waiting'));
+    card.append(build(t('Ещё не ходил'), 'p', 'rank-waiting'));
     return card;
   }
-  const words = build(player.words ? 'Запретных: ' + player.words : 'Без запретных', 'span', 'rank-words');
+  const words = build(player.words ? t('Запретных: ') + player.words : t('Без запретных'), 'span', 'rank-words');
   words.classList.toggle('has-words', player.words > 0);
   card.append(node('div', 'rank-stats',
     similarityMeter(player.average),
-    build('Сходство ' + player.average + '%', 'span', 'rank-average'),
+    build(t('Сходство ') + player.average + '%', 'span', 'rank-average'),
     words,
   ));
   card.append(node('ol', 'turn-chips', ...player.turns.map(turn => {
-    const chip = node('li', 'turn-chip', build('Ход ' + turn.number, 'span'), build(turn.points, 'strong'), build(turnSummary(turn), 'small'));
+    const chip = node('li', 'turn-chip', build(t('Ход ') + turn.number, 'span'), build(turn.points, 'strong'), build(turnSummary(turn), 'small'));
     chip.classList.toggle('penalized', turn.words > 0);
     chip.title = turnDescription(turn);
     chip.setAttribute('aria-label', turnDescription(turn));
@@ -429,12 +440,12 @@ function renderRankCard(player, currentId) {
 function renderScoreboard(ranking, currentId) {
   const columns = Math.max(0, ...ranking.map(player => player.turns.length));
   const head = node('tr', '',
-    build('Место', 'th', 'place-column'),
-    build('Участник', 'th', 'player-column'),
-    ...Array.from({ length: columns }, (_, index) => build('Ход ' + (index + 1), 'th', 'turn-cell')),
-    build('Сходство', 'th', 'average-column'),
-    build('Запретные', 'th', 'words-column'),
-    build('Итого', 'th', 'total-column'),
+    build(t('Место'), 'th', 'place-column'),
+    build(t('Участник'), 'th', 'player-column'),
+    ...Array.from({ length: columns }, (_, index) => build(t('Ход ') + (index + 1), 'th', 'turn-cell')),
+    build(t('Сходство'), 'th', 'average-column'),
+    build(t('Запретные'), 'th', 'words-column'),
+    build(t('Итого'), 'th', 'total-column'),
   );
   head.querySelectorAll('th').forEach(cell => cell.setAttribute('scope', 'col'));
   const rows = ranking.map(player => {
@@ -464,13 +475,13 @@ function renderScoreboard(ranking, currentId) {
   $('scoreboard-table').replaceChildren(node('thead', '', head), node('tbody', '', ...rows));
   const played = ranking.reduce((sum, player) => sum + player.turns.length, 0);
   const progress = tournamentProgress();
-  $('scoreboard-summary').textContent = ranking.length + ' ' + plural(ranking.length, 'участник', 'участника', 'участников') +
-    ' · ' + played + ' ' + plural(played, 'ход', 'хода', 'ходов') +
-    (!ranking.length ? '' : progress.finished ? ' · турнир завершён'
-      : progress.limit ? ' · раунд ' + progress.round + ' из ' + progress.limit : '');
+  $('scoreboard-summary').textContent = ranking.length + ' ' + plural(ranking.length, t('участник'), t('участника'), t('участников')) +
+    ' · ' + played + ' ' + plural(played, t('ход'), t('хода'), t('ходов')) +
+    (!ranking.length ? '' : progress.finished ? t(' · турнир завершён')
+      : progress.limit ? t(' · раунд ') + progress.round + t(' из ') + progress.limit : '');
   $('scoreboard-empty').textContent = ranking.length
-    ? 'Ходов пока нет. Таблица заполнится после первого хода.'
-    : 'Добавьте участников, чтобы начать турнир.';
+    ? t('Ходов пока нет. Таблица заполнится после первого хода.')
+    : t('Добавьте участников, чтобы начать турнир.');
   $('scoreboard-empty').hidden = played > 0;
   $('scoreboard-table').hidden = !ranking.length;
 }
@@ -495,15 +506,15 @@ function renderFinishButton() {
   const button = $('finish-tournament');
   const resume = progress.finishedEarly;
   button.hidden = !resume && progress.allRoundsPlayed;
-  button.textContent = resume ? 'Продолжить турнир' : 'Завершить турнир';
+  button.textContent = resume ? t('Продолжить турнир') : t('Завершить турнир');
   button.classList.toggle('resume', resume);
   button.disabled = !state.players.length || !['ready', 'scored'].includes(phase);
-  button.title = button.disabled && state.players.length ? 'Доступно, когда нет активного хода' : '';
+  button.title = button.disabled && state.players.length ? t('Доступно, когда нет активного хода') : '';
 }
 
 function renderError() {
-  $('round-error').hidden = !roundError;
-  $('round-error').textContent = roundError;
+  $('round-error').hidden = !roundError && !storageError;
+  $('round-error').textContent = [roundError, storageError].filter(Boolean).join(' ');
 }
 
 function generator() {
@@ -522,20 +533,25 @@ function judging() {
 
 // Этапы хода, которым обязательно нужен токен OpenRouter. Режиму auto токен нужен только для запасного судьи.
 function openRouterSteps(prepareProvider = preparation().provider, imageProvider = generator().provider, judgeProvider = judging().provider) {
-  return [prepareProvider === 'openrouter' && 'подготовки', imageProvider === 'openrouter' && 'генерации',
-    judgeProvider === 'openrouter' && 'оценки'].filter(Boolean);
+  return [prepareProvider === 'openrouter' && t('подготовки'), imageProvider === 'openrouter' && t('генерации'),
+    judgeProvider === 'openrouter' && t('оценки')].filter(Boolean);
 }
 
 function listWords(words) {
-  return words.length > 1 ? words.slice(0, -1).join(', ') + ' и ' + words.at(-1) : words[0] || '';
+  return words.length > 1 ? words.slice(0, -1).join(', ') + t(' и ') + words.at(-1) : words[0] || '';
 }
 
 function describeJudging(judge = judging(), hasKey = generator().hasKey) {
-  const openRouter = judge.label + ' через OpenRouter';
-  if (judge.provider === 'openrouter') return 'Картинки оценивает ' + openRouter + '.';
-  if (judge.provider === 'codex') return 'Картинки оценивает Codex, запасного судьи нет.';
-  return hasKey ? 'Картинки оценивает Codex, при лимите ChatGPT или сбое — ' + openRouter + '.'
-    : 'Картинки оценивает Codex. Запасной судья OpenRouter включится, когда появится токен.';
+  const openRouter = judge.label + t(' через OpenRouter');
+  if (judge.provider === 'openrouter') return t('Картинки оценивает ') + openRouter + '.';
+  if (judge.provider === 'codex') return t('Картинки оценивает Codex, запасного судьи нет.');
+  return hasKey ? t('Картинки оценивает Codex, при лимите ChatGPT или сбое — ') + openRouter + '.'
+    : t('Картинки оценивает Codex. Запасной судья OpenRouter включится, когда появится токен.');
+}
+
+function needsCodex() {
+  return preparation().provider === 'codex' || generator().provider === 'codex' ||
+    judging().provider === 'codex' || (judging().provider === 'auto' && !generator().hasKey);
 }
 
 function needsOpenRouterKey() {
@@ -543,43 +559,47 @@ function needsOpenRouterKey() {
 }
 
 function keyNeeded(steps) {
-  return 'Для ' + listWords(steps) + ' через OpenRouter вставьте токен или выберите Codex.';
+  return t('Для ') + listWords(steps) + t(' через OpenRouter вставьте токен или выберите Codex.');
 }
 
 function describeKey({ hasKey, keyHint, keySource }) {
-  if (!hasKey) return 'Токен OpenRouter не указан.';
+  if (!hasKey) return t('Токен OpenRouter не указан.');
   const hint = keyHint ? ' …' + keyHint : '';
-  return keySource === 'env' ? 'Токен' + hint + ' взят из .env.' : 'Токен' + hint + ' сохранён на этом Mac.';
+  return keySource === 'env' ? t('Токен') + hint + t(' взят из .env.') : t('Токен') + hint + t(' сохранён на этом компьютере.');
 }
 
 function renderEngines() {
   const { codex, speech, model } = engines;
   const image = generator();
   const prepare = preparation();
-  $('connection-label').textContent = !codex ? 'Проверить вход в Codex'
-    : needsOpenRouterKey() ? 'Нужен токен OpenRouter'
-      : [prepare.shortLabel, image.label, speech ? 'Whisper ' + model : 'ввод текстом'].join(' · ');
-  $('connection').classList.toggle('connected', codex && speech && !needsOpenRouterKey());
+  $('connection-label').textContent = !codex && needsCodex() ? t('Проверить вход в Codex')
+    : needsOpenRouterKey() ? t('Нужен токен OpenRouter')
+      : [prepare.shortLabel, image.label, speech ? 'Whisper ' + t(model) : t('ввод текстом')].join(' · ');
+  $('connection').classList.toggle('connected', (codex || !needsCodex()) && !needsOpenRouterKey());
   $('engine-status').textContent = [
-    codex ? 'Вход через ChatGPT активен.' : 'Войдите в Codex через ChatGPT на этом Mac.',
-    speech ? 'Whisper ' + model + ' распознаёт речь на Mac.' : 'Для записи нужны whisper.cpp, модель Whisper и FFmpeg.',
-    'Промпт и запрещённые слова готовит ' + prepare.label + (prepare.provider === 'openrouter' ? ' через OpenRouter.' : ' через Codex.'),
-    image.provider === 'openrouter' ? 'Картинку рисует ' + image.label + ' через OpenRouter.' : 'Картинку рисует встроенный ImageGen через Codex.',
+    !needsCodex() && !codex ? t('Для этих настроек вход через ChatGPT не нужен.')
+      : codex ? t('Вход через ChatGPT активен.') : t('Войдите в Codex через ChatGPT на этом компьютере.'),
+    speech ? 'Whisper ' + t(model) + t(' распознаёт речь локально.') : t('Для записи нужны whisper.cpp, модель Whisper и FFmpeg.'),
+    !speech && engines.whisperReady !== undefined ? tr('Не найдено: {0}.', [
+      !engines.whisperReady && 'whisper-cli', !engines.ffmpegReady && 'FFmpeg', !engines.modelReady && t('модель Whisper'),
+    ].filter(Boolean).join(', ')) : '',
+    t('Промпт и запрещённые слова готовит ') + prepare.label + (prepare.provider === 'openrouter' ? t(' через OpenRouter.') : t(' через Codex.')),
+    image.provider === 'openrouter' ? t('Картинку рисует ') + image.label + t(' через OpenRouter.') : t('Картинку рисует встроенный ImageGen через Codex.'),
     describeJudging(),
     openRouterSteps().length || judging().provider === 'auto' ? describeKey(image) : '',
   ].filter(Boolean).join(' ');
 }
 
 function stageCaption(name) {
-  if (name === 'preparing') return 'Проверяем запрещённые слова через ' + preparation().label;
+  if (name === 'preparing') return t('Проверяем запрещённые слова через ') + preparation().label;
   if (name === 'judging') {
     const judge = judging();
-    return stages.judging[2] + (judge.mode === 'openrouter' ? ' через ' + judge.label
-      : judge.mode === 'auto' ? ' · Codex, запасной — ' + judge.label : ' через Codex');
+    return stages.judging[2] + (judge.mode === 'openrouter' ? t(' через ') + judge.label
+      : judge.mode === 'auto' ? t(' · Codex, запасной — ') + judge.label : t(' через Codex'));
   }
   if (name !== 'generating') return stages[name][2];
   const image = generator();
-  return 'Ждём ответ ' + (image.provider === 'openrouter' ? image.label + ' через OpenRouter' : 'ImageGen');
+  return t('Ждём ответ ') + (image.provider === 'openrouter' ? image.label + t(' через OpenRouter') : 'ImageGen');
 }
 
 function distinctForbiddenWords(words) {
@@ -596,6 +616,7 @@ function distinctForbiddenWords(words) {
 }
 
 function render() {
+  $('language').disabled = busy() || phase === 'failed';
   const demo = phase === 'demo';
   const round = demo ? demoRound : state.round;
   const words = round?.words || [];
@@ -611,13 +632,13 @@ function render() {
   // Ход на экране (идущий или оценённый) показываем в том раунде, где он сыгран.
   const shownProgress = !demo && round ? tournamentProgress(round.id) : progress;
   const finished = !demo && progress.finished && ['ready', 'scored'].includes(phase);
-  $('round-name').replaceChildren(build('✦'), document.createTextNode(' ' + (demo ? 'Демо-раунд'
+  $('round-name').replaceChildren(build('✦'), document.createTextNode(' ' + (demo ? t('Демо-раунд')
     : round ? progressLabel({ ...shownProgress, finished: false }) : progressLabel(progress))));
   renderEngines();
   $('connection').disabled = $('settings').disabled = $('library').disabled = busy();
   $('demo').disabled = busy() || phase === 'failed';
   $('edit-players').disabled = $('edit-duration').disabled = busy() || demo;
-  $('edit-duration').textContent = state.duration + ' сек';
+  $('edit-duration').textContent = state.duration + t(' сек');
   $('covered-picture').hidden = Boolean(round?.target);
   $('target').hidden = !round?.target;
   if (round?.target) $('target').src = round.target;
@@ -627,29 +648,29 @@ function render() {
   $('generated').hidden = !round?.generated;
   if (round?.generated) $('generated').src = round.generated;
   else $('generated').removeAttribute('src');
-  $('placeholder-title').textContent = needsDescription ? 'Нужно описание' : stages[phase][1];
-  $('placeholder-caption').textContent = needsDescription ? 'Картинка появится после описания' : stageCaption(phase);
+  $('placeholder-title').textContent = needsDescription ? t('Нужно описание') : stages[phase][1];
+  $('placeholder-caption').textContent = needsDescription ? t('Картинка появится после описания') : stageCaption(phase);
   const violations = round?.violations || [];
   const wordTags = words.length ? words.map(word => build(word, 'span', violations.includes(word) ? 'word hit' : 'word'))
-    : [build('Запрещённых слов нет', 'span', 'no-words')];
+    : [build(t('Запрещённых слов нет'), 'span', 'no-words')];
   if (round) $('taboo-words').replaceChildren(...wordTags);
   else {
-    const cover = build('Откроются на старте', 'span', 'no-words');
+    const cover = build(t('Откроются на старте'), 'span', 'no-words');
     const silhouettes = build('', 'span', 'covered-words');
     silhouettes.setAttribute('aria-hidden', 'true');
     silhouettes.append(...Array.from({ length: 5 }, () => build('█████', 'span', 'word')));
     $('taboo-words').replaceChildren(silhouettes, cover);
   }
-  $('penalty-rate').textContent = rate === null ? '0 очков' : '−' + rate + ' очков';
-  $('penalty-explanation').textContent = rate === null ? 'за любое запрещённое слово' : 'за каждое разное слово · повторы считаются один раз';
+  $('penalty-rate').textContent = rate === null ? t('0 очков') : '−' + rate + t(' очков');
+  $('penalty-explanation').textContent = rate === null ? t('за любое запрещённое слово') : t('за каждое разное слово · повторы считаются один раз');
   $('full-list-rule').hidden = !zeroWhenAllWords || Boolean(round && !distinctForbiddenWords(words).size);
   $('violation').hidden = violations.length === 0;
-  $('violation').textContent = 'Прозвучали: ' + violations.join(', ') + '.' +
-    (points === undefined ? '' : ' Списано очков: ' + (score - points) + '.') +
-    (points !== undefined && attempt?.allWordsSpoken ? ' Прозвучал весь список.' : '');
+  $('violation').textContent = t('Прозвучали: ') + violations.join(', ') + '.' +
+    (points === undefined ? '' : t(' Списано очков: ') + (score - points) + '.') +
+    (points !== undefined && attempt?.allWordsSpoken ? t(' Прозвучал весь список.') : '');
   $('player').replaceChildren(...(state.players.length
     ? state.players.map(player => new Option(player.name, player.id))
-    : [new Option('Добавьте участников', '')]));
+    : [new Option(t('Добавьте участников'), '')]));
   $('player').value = state.playerId;
   $('player').disabled = locked || completed || !state.players.length;
   $('start').disabled = busy() && !['recording', 'typing'].includes(phase);
@@ -657,10 +678,10 @@ function render() {
   const stoppingGeneration = Boolean(imageGeneration?.cancellation);
   $('stop-generation').hidden = phase !== 'generating';
   $('stop-generation').disabled = stoppingGeneration;
-  $('stop-generation-label').textContent = stoppingGeneration ? 'Останавливаем…' : 'Остановить генерацию';
+  $('stop-generation-label').textContent = stoppingGeneration ? t('Останавливаем…') : t('Остановить генерацию');
   $('manual').hidden = (phase === 'ready' && finished) ||
     (!['ready', 'transcribing'].includes(phase) && !(phase === 'failed' && !round?.generated && !needsDescription));
-  $('manual').textContent = phase === 'ready' ? 'Старт с текстом' : round?.transcript ? 'Проверить расшифровку' : 'Ввести текстом';
+  $('manual').textContent = phase === 'ready' ? t('Старт с текстом') : round?.transcript ? t('Проверить расшифровку') : t('Ввести текстом');
   $('timed-text').hidden = phase !== 'typing';
   $('transcript-panel').hidden = !round?.transcript;
   $('transcript').textContent = round?.transcript || '';
@@ -669,15 +690,15 @@ function render() {
   $('new-turn').hidden = phase !== 'failed';
   $('start').classList.toggle('finale-start', finished);
   $('start').querySelector('.button-icon').textContent = finished ? '♛' : '▶';
-  $('start-label').textContent = finished ? 'Подвести итоги' : ({
-    recording: 'Закончить запись',
-    typing: 'Закончить ответ',
-    scored: 'Следующий ход',
-    demo: 'Завершить демо',
-    failed: needsDescription ? 'Проверить расшифровку' : retry ? 'Повторить шаг' : 'Ввести текстом',
-  })[phase] || (busy() ? stages[phase][1] : 'Запустить раунд');
-  $('round-audio-source').textContent = 'Источник звука: ' + (state.audioApp?.name || 'микрофон');
-  $('deck-status').textContent = 'Карточек осталось: ' + playableCards().length + ' из ' + state.cards.filter(isCardActive).length;
+  $('start-label').textContent = finished ? t('Подвести итоги') : ({
+    recording: t('Закончить запись'),
+    typing: t('Закончить ответ'),
+    scored: t('Следующий ход'),
+    demo: t('Завершить демо'),
+    failed: needsDescription ? t('Проверить расшифровку') : retry ? t('Повторить шаг') : t('Ввести текстом'),
+  })[phase] || (busy() ? stages[phase][1] : t('Запустить раунд'));
+  $('round-audio-source').textContent = t('Источник звука: ') + (state.audioApp?.name || t('микрофон'));
+  $('deck-status').textContent = t('Карточек осталось: ') + playableCards().length + t(' из ') + state.cards.filter(isCardActive).length;
   $('tournament-status').hidden = !finished;
   $('tournament-status').textContent = finished ? finishedMessage(progress) : '';
   renderError();
@@ -687,8 +708,8 @@ function render() {
   $('evaluation').hidden = !round?.evaluation;
   if (round?.evaluation) {
     const { scene, layout, appearance, verdict } = round.evaluation;
-    $('score').textContent = score + '% · ' + points + ' очк.';
-    $('metrics').replaceChildren(...[['Сюжет', scene], ['Композиция', layout], ['Внешний вид', appearance]].map(([label, value]) => {
+    $('score').textContent = score + '% · ' + points + t(' очк.');
+    $('metrics').replaceChildren(...[[t('Сюжет'), scene], [t('Композиция'), layout], [t('Внешний вид'), appearance]].map(([label, value]) => {
       const metric = build(label, 'div', 'metric');
       metric.append(build(value + '%', 'strong'));
       return metric;
@@ -714,11 +735,11 @@ function nextCard() {
   if (progress.limit && progress.counts.get(state.playerId) >= progress.limit) {
     const waiting = state.players.filter(player => progress.counts.get(player.id) < progress.limit).map(player => player.name);
     const name = state.players.find(player => player.id === state.playerId)?.name;
-    transition('ready', 'У участника «' + name + '» уже ' + progress.limit + ' ' + plural(progress.limit, 'ход', 'хода', 'ходов') +
-      ' из ' + progress.limit + '. Выберите того, кто ещё не доиграл: ' + waiting.join(', ') + '.');
+    transition('ready', t('У участника «') + name + t('» уже ') + progress.limit + ' ' + plural(progress.limit, t('ход'), t('хода'), t('ходов')) +
+      t(' из ') + progress.limit + t('. Выберите того, кто ещё не доиграл: ') + waiting.join(', ') + '.');
     return null;
   }
-  if (!engines.codex) {
+  if (!engines.codex && needsCodex()) {
     showSettings('check-local');
     return false;
   }
@@ -730,16 +751,23 @@ function nextCard() {
   const available = playableCards();
   if (!available.length) {
     transition('ready', unplayedCards().length
-      ? 'Все невыданные карточки выключены. Включите карточки в библиотеке.'
-      : 'Свободные карточки закончились. Добавьте карточку в библиотеку или начните новый турнир.');
+      ? t('Все невыданные карточки выключены. Включите карточки в библиотеке.')
+      : t('Свободные карточки закончились. Добавьте карточку в библиотеку или начните новый турнир.'));
     return null;
   }
   if (state.dealOrder === 'library') return available[0];
   return available[Math.floor(Math.random() * available.length)];
 }
 
+function playLanguage() {
+  return ['en', 'ru'].includes(state.speechLanguage) ? state.speechLanguage : getLanguage();
+}
+
 function startTurn(card) {
+  const language = playLanguage();
+  card = localizeCard(card, language);
   state.round = {
+    language,
     id: crypto.randomUUID(),
     playerId: state.playerId,
     cardId: card.id,
@@ -758,14 +786,14 @@ async function preloadCard(card) {
   try {
     await image.decode();
   } catch {
-    throw new Error('Не удалось загрузить карточку. Проверьте картинку в библиотеке.');
+    throw new Error(t('Не удалось загрузить карточку. Проверьте картинку в библиотеке.'));
   }
 }
 
 async function imageData(source) {
   if (source.startsWith('data:')) return source;
   const response = await fetch(source);
-  if (!response.ok) throw new Error('Не удалось загрузить оригинал.');
+  if (!response.ok) throw new Error(t('Не удалось загрузить оригинал.'));
   return toDataUrl(await response.blob());
 }
 
@@ -797,12 +825,12 @@ function toDataUrl(blob) {
   });
 }
 
-async function generateRoundImage(prompt) {
+async function generateRoundImage(prompt, language) {
   const generation = { id: crypto.randomUUID(), controller: new AbortController(), cancellation: null };
   imageGeneration = generation;
   transition('generating');
   try {
-    const result = await api('generate', { id: generation.id, prompt }, generation.controller.signal);
+    const result = await api('generate', { id: generation.id, prompt, language }, generation.controller.signal);
     if (!generation.cancellation) return result;
   } catch (error) {
     if (!generation.cancellation) throw error;
@@ -810,7 +838,7 @@ async function generateRoundImage(prompt) {
     if (generation.cancellation) await generation.cancellation;
     imageGeneration = null;
   }
-  throw new Error('Генерация остановлена. Описание сохранено.');
+  throw new Error(t('Генерация остановлена. Описание сохранено.'));
 }
 
 function cancelImageGeneration() {
@@ -825,26 +853,27 @@ function cancelImageGeneration() {
 
 async function processRound(audio, recordingId) {
   const round = state.round;
+  const language = round.language || 'ru';
   const revision = round.revision;
   const current = () => state.round === round && round.revision === revision;
   processing = true;
   retry = () => processRound(audio, recordingId);
   try {
     if (!round.transcript) {
-      if (!audio?.size && !recordingId) throw new Error('Запись пуста. Начните новый ход.');
+      if (!audio?.size && !recordingId) throw new Error(t('Запись пуста. Начните новый ход.'));
       transition('transcribing');
       const { transcript } = recordingId
-        ? await api('application-audio/finish', { id: recordingId })
+        ? await api('application-audio/finish', { id: recordingId, language })
         : await api('transcribe', audio);
       if (!current()) return;
-      if (!transcript) throw new Error('Речь не распознана. Начните новый ход или введите описание вручную.');
+      if (!transcript) throw new Error(t('Речь не распознана. Начните новый ход или введите описание вручную.'));
       round.transcript = transcript;
       await save();
       if (!current()) return;
     }
     if (!round.prompt) {
       transition('preparing');
-      const { prompt, violations, needsWordReview, wordModel, wordReasoningEffort } = await api('prepare', { transcript: round.transcript, words: round.words });
+      const { prompt, violations, needsWordReview, wordModel, wordReasoningEffort } = await api('prepare', { language, transcript: round.transcript, words: round.words });
       if (!current()) return;
       round.prompt = prompt;
       round.violations = violations;
@@ -855,9 +884,11 @@ async function processRound(audio, recordingId) {
       if (!current()) return;
     }
     if (!round.generated) {
-      const { image, provider, model } = await generateRoundImage(round.prompt);
+      const { image, provider, model } = await generateRoundImage(round.prompt, language);
       if (!current()) return;
-      round.generated = image;
+      const jpeg = await normalizeGeneratedImage(image);
+      if (!current()) return;
+      round.generated = jpeg;
       round.imageProvider = provider;
       round.imageModel = model;
       await save();
@@ -867,6 +898,7 @@ async function processRound(audio, recordingId) {
     const [target, generated] = await Promise.all([imageData(round.target), imageData(round.generated)]);
     if (!current()) return;
     const { violations, ...evaluation } = await api('judge', {
+      language,
       target,
       generated,
       wordReview: round.needsWordReview ? { transcript: round.transcript, words: round.words } : undefined,
@@ -895,6 +927,7 @@ async function processRound(audio, recordingId) {
     const penalty = rate === null ? (count ? evaluation.score : 0) : rate * count;
     const attempt = {
       id: round.id,
+      language,
       playerId: round.playerId,
       cardName: round.cardName,
       score: evaluation.score,
@@ -953,7 +986,11 @@ async function recordRound() {
   if (!card) return;
   if (!engines.speech) {
     state.round = null;
-    transition('ready', 'Whisper пока недоступен. Проверьте настройку или введите описание текстом.');
+    transition('ready', t('Whisper пока недоступен. Проверьте настройку или введите описание текстом.'));
+    return;
+  }
+  if (state.audioApp && engines.applicationAudio?.supported === false) {
+    transition('ready', t('Захват звука приложений недоступен. Выберите микрофон или ввод текстом.'));
     return;
   }
   if (state.audioApp) {
@@ -962,7 +999,7 @@ async function recordRound() {
   }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     state.round = null;
-    transition('ready', 'Запись недоступна в этом браузере. Введите описание текстом.');
+    transition('ready', t('Запись недоступна в этом браузере. Введите описание текстом.'));
     return;
   }
   let stream;
@@ -988,7 +1025,7 @@ async function recordRound() {
       release();
       retry = null;
       timeLeft = 0;
-      transition('failed', 'Запись прервалась. Введите текст для этой же карточки.');
+      transition('failed', t('Запись прервалась. Введите текст для этой же карточки.'));
     }, { once: true });
     recorder.addEventListener('stop', () => {
       release();
@@ -1010,9 +1047,9 @@ async function recordRound() {
     stream?.getTracks().forEach(track => track.stop());
     state.round = null;
     const message = error.name === 'NotAllowedError'
-      ? 'Разрешите доступ к микрофону в браузере или введите описание текстом.'
-      : error.message === 'Не удалось загрузить карточку. Проверьте картинку в библиотеке.'
-        ? error.message : 'Микрофон недоступен. Проверьте устройство или введите описание текстом.';
+      ? t('Разрешите доступ к микрофону в браузере или введите описание текстом.')
+      : error.message === t('Не удалось загрузить карточку. Проверьте картинку в библиотеке.')
+        ? error.message : t('Микрофон недоступен. Проверьте устройство или введите описание текстом.');
     transition('ready', message);
   }
 }
@@ -1070,7 +1107,7 @@ function finishTextRound() {
   clearInterval(timer);
   timeLeft = 0;
   const transcript = $('timed-description').value.trim();
-  if (!transcript) return transition('failed', 'Текст не введён. Можно продолжить ход с этой же карточкой.');
+  if (!transcript) return transition('failed', t('Текст не введён. Можно продолжить ход с этой же карточкой.'));
   state.round.transcript = transcript;
   save();
   void processRound();
@@ -1099,15 +1136,16 @@ function restoreTurn() {
   if (round?.evaluation) return transition('scored');
   if (round?.transcript) {
     retry = () => processRound();
-    const message = round.needsDescription ? 'В записи нет описания картинки. Уточните расшифровку или начните новый ход.'
-      : 'Ход сохранился. Продолжите с последнего выполненного шага.';
+    const message = round.needsDescription ? t('В записи нет описания картинки. Уточните расшифровку или начните новый ход.')
+      : t('Ход сохранился. Продолжите с последнего выполненного шага.');
     return transition('failed', message);
   }
-  if (round) return transition('failed', 'Карточка сохранена. Можно ввести описание вручную.');
+  if (round) return transition('failed', t('Карточка сохранена. Можно ввести описание вручную.'));
   transition('ready');
 }
 
 function showSettings(focus = 'names') {
+  $('speech-language').value = state.speechLanguage || 'auto';
   $('names').value = state.players.map(player => player.name).join('\n');
   $('duration').value = state.duration;
   $('zero-when-all-words').checked = state.zeroWhenAllWords;
@@ -1119,7 +1157,7 @@ function showSettings(focus = 'names') {
   $('round-limit').value = roundLimit() ?? '';
   renderRoundLimitHint();
   const { audioApp } = state;
-  $('audio-source').replaceChildren(new Option('Микрофон', ''));
+  $('audio-source').replaceChildren(new Option(t('Микрофон'), ''));
   if (audioApp) $('audio-source').append(new Option(audioApp.name, audioApp.id, true, true));
   showGeneratorFields();
   $('settings-dialog').showModal();
@@ -1134,14 +1172,14 @@ function renderRoundLimitHint() {
   const ids = names.map(name => name.toLocaleLowerCase('ru'));
   const limit = $('round-limit').value ? Number($('round-limit').value) : null;
   const cards = playableCards().length;
-  const deck = 'в колоде ' + cards + ' ' + plural(cards, 'карточка', 'карточки', 'карточек');
+  const deck = t('в колоде ') + cards + ' ' + plural(cards, t('карточка'), t('карточки'), t('карточек'));
   hint.classList.remove('round-limit-warning');
   if (!limit) {
-    hint.textContent = 'Турнир идёт, пока не кончатся карточки: ' + deck + '.';
+    hint.textContent = t('Турнир идёт, пока не кончатся карточки: ') + deck + '.';
     return;
   }
   if (!ids.length) {
-    hint.textContent = 'Добавьте участников: каждый раунд — по одному ходу на участника.';
+    hint.textContent = t('Добавьте участников: каждый раунд — по одному ходу на участника.');
     return;
   }
   const counts = new Map(ids.map(id => [id, 0]));
@@ -1150,15 +1188,15 @@ function renderRoundLimitHint() {
   const pending = state.round && !state.attempts.some(attempt => attempt.id === state.round.id) && counts.has(state.round.playerId) ? 1 : 0;
   const needed = Math.max(0, [...counts.values()].reduce((sum, count) => sum + Math.max(0, limit - count), 0) - pending);
   const total = limit * ids.length;
-  const base = limit + ' ' + roundsWord(limit) + ' × ' + ids.length + ' ' + plural(ids.length, 'участник', 'участника', 'участников') +
-    ' = ' + total + ' ' + plural(total, 'ход', 'хода', 'ходов') + '. ';
+  const base = limit + ' ' + roundsWord(limit) + ' × ' + ids.length + ' ' + plural(ids.length, t('участник'), t('участника'), t('участников')) +
+    ' = ' + total + ' ' + plural(total, t('ход'), t('хода'), t('ходов')) + '. ';
   if (needed > cards) {
     hint.classList.add('round-limit-warning');
-    hint.textContent = base + 'Не хватает карточек: осталось сыграть ' + needed + ', а ' + deck +
-      '. Включите или добавьте карточки в библиотеке либо уменьшите число раундов.';
+    hint.textContent = base + t('Не хватает карточек: осталось сыграть ') + needed + t(', а ') + deck +
+      t('. Включите или добавьте карточки в библиотеке либо уменьшите число раундов.');
     return;
   }
-  hint.textContent = base + (needed < total ? 'Осталось сыграть ' + needed + ', ' : 'Карточек хватает: ') + deck + '.';
+  hint.textContent = base + (needed < total ? t('Осталось сыграть ') + needed + ', ' : t('Карточек хватает: ')) + deck + '.';
 }
 
 $('round-limit').addEventListener('change', renderRoundLimitHint);
@@ -1182,8 +1220,8 @@ function showGeneratorFields() {
 
 function renderKeyStatus() {
   const image = generator();
-  $('openrouter-key').placeholder = image.hasKey ? 'Оставьте пустым, чтобы не менять токен' : 'sk-or-…';
-  $('openrouter-key-status').textContent = describeKey(image) + ' Токен хранится на сервере игры и не передаётся в браузер.';
+  $('openrouter-key').placeholder = image.hasKey ? t('Оставьте пустым, чтобы не менять токен') : 'sk-or-…';
+  $('openrouter-key-status').textContent = describeKey(image) + t(' Токен хранится на сервере игры и не передаётся в браузер.');
   $('remove-openrouter-key').hidden = image.keySource !== 'settings';
 }
 
@@ -1191,9 +1229,9 @@ function toggleOpenRouterFields() {
   const judgeProvider = $('judge-provider').value;
   $('openrouter-model-field').hidden = $('image-provider').value !== 'openrouter';
   $('openrouter-key-field').hidden = !formOpenRouterSteps().length && judgeProvider !== 'auto';
-  $('judge-provider-hint').textContent = !engines.judge ? 'Сервер игры запущен до появления выбора судьи. Перезапустите его, чтобы включить запасного судью.'
-    : judgeProvider === 'auto' && !generator().hasKey && !$('openrouter-key').value.trim() ? 'Без токена OpenRouter запасного судьи нет: при лимите ChatGPT оценка остановится до сброса.'
-      : describeJudging({ ...judging(), provider: judgeProvider }, true) + ' Выбор действует со следующей оценки.';
+  $('judge-provider-hint').textContent = !engines.judge ? t('Сервер игры запущен до появления выбора судьи. Перезапустите его, чтобы включить запасного судью.')
+    : judgeProvider === 'auto' && !generator().hasKey && !$('openrouter-key').value.trim() ? t('Без токена OpenRouter запасного судьи нет: при лимите ChatGPT оценка остановится до сброса.')
+      : describeJudging({ ...judging(), provider: judgeProvider }, true) + t(' Выбор действует со следующей оценки.');
 }
 
 function formOpenRouterSteps() {
@@ -1225,21 +1263,35 @@ function modelChanges() {
   return Object.keys(changes).length ? changes : null;
 }
 
+function describeAudioSource() {
+  $('audio-source-status').textContent = !$('audio-source').value ? t('Микрофон записывает голос через браузер.')
+    : engines.applicationAudio?.platform === 'darwin'
+      ? t('Выбранная программа будет записываться во время хода. macOS может запросить разрешение.')
+      : t('Записывается только звук выбранного приложения во время хода.');
+}
+
+$('audio-source').addEventListener('change', describeAudioSource);
+
 async function refreshAudioApps() {
   const select = $('audio-source');
   const status = $('audio-source-status');
+  const unavailable = engines.applicationAudio?.supported === false;
+  $('refresh-audio-apps').hidden = unavailable;
+  if (unavailable) {
+    status.textContent = t('Захват звука приложений недоступен. Выберите микрофон или ввод текстом.');
+    return;
+  }
   $('refresh-audio-apps').disabled = true;
-  status.textContent = 'Проверяем запущенные приложения…';
+  status.textContent = t('Проверяем запущенные приложения…');
   try {
     const { applications } = await api('application-audio/apps');
     const selected = select.selectedOptions[0];
-    select.replaceChildren(new Option('Микрофон', ''));
+    select.replaceChildren(new Option(t('Микрофон'), ''));
     for (const app of applications) select.append(new Option(app.name, app.id));
     if (selected?.value && !applications.some(app => app.id === selected.value)) select.append(selected);
     select.value = selected?.value || '';
-    status.textContent = applications.length
-      ? 'Выбранная программа будет записываться во время хода. macOS может запросить разрешение.'
-      : 'Откройте программу для звонка и обновите список.';
+    if (applications.length) describeAudioSource();
+    else status.textContent = t('Откройте программу для звонка и обновите список.');
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -1261,13 +1313,13 @@ $('settings-form').addEventListener('submit', async event => {
   const names = unique($('names').value.split('\n'));
   const duration = Number($('duration').value);
   if (names.length > 30 || names.some(name => name.length > 50)) {
-    return notice('До 30 участников, не более 50 символов на имя.');
+    return notice(t('До 30 участников, не более 50 символов на имя.'));
   }
   // Незавершённый ход (пауза после сбоя) запишет очки участнику хода: убрать или переименовать его нельзя.
   const roundPlayer = state.round && phase !== 'scored' ? state.players.find(player => player.id === state.round.playerId) : null;
   if (roundPlayer && !names.some(name => name.toLocaleLowerCase('ru') === roundPlayer.id)) {
     $('names').focus();
-    return notice('«' + roundPlayer.name + '» сейчас делает ход. Оставьте участника в списке, пока ход не оценён, или начните новый ход.');
+    return notice('«' + roundPlayer.name + t('» сейчас делает ход. Оставьте участника в списке, пока ход не оценён, или начните новый ход.'));
   }
   if (!confirmPlayerRemoval(names)) return;
   const changes = modelChanges();
@@ -1278,7 +1330,7 @@ $('settings-form').addEventListener('submit', async event => {
   }
   const submit = event.submitter || $('settings-form').querySelector('button[type="submit"]');
   if (changes) {
-    if (busy()) return notice('Модели можно сменить после окончания хода.');
+    if (busy()) return notice(t('Модели можно сменить после окончания хода.'));
     submit.disabled = true;
     try {
       const saved = await api('image-generator', changes);
@@ -1293,6 +1345,7 @@ $('settings-form').addEventListener('submit', async event => {
   state.players = names.map(name => ({ name, id: name.toLocaleLowerCase('ru') }));
   if (!state.players.some(player => player.id === state.playerId)) state.playerId = state.players[0]?.id || '';
   state.duration = duration;
+  state.speechLanguage = $('speech-language').value;
   const audioSource = $('audio-source');
   state.audioApp = audioSource.value ? { id: audioSource.value, name: audioSource.selectedOptions[0].text } : null;
   state.zeroWhenAllWords = $('zero-when-all-words').checked;
@@ -1328,14 +1381,14 @@ $('prepare-provider').addEventListener('change', toggleOpenRouterFields);
 $('judge-provider').addEventListener('change', toggleOpenRouterFields);
 $('openrouter-key').addEventListener('input', toggleOpenRouterFields);
 $('remove-openrouter-key').addEventListener('click', async () => {
-  if (!confirm('Удалить сохранённый токен OpenRouter с этого Mac?')) return;
+  if (!confirm(t('Удалить сохранённый токен OpenRouter с этого компьютера?'))) return;
   $('remove-openrouter-key').disabled = true;
   $('settings-message').hidden = true;
   try {
     const saved = await api('image-generator', { removeKey: true });
     await refreshStatus(saved);
     renderKeyStatus();
-    notice(generator().hasKey ? 'Токен удалён из настроек. Игра продолжит брать токен из .env.' : 'Токен OpenRouter удалён.');
+    notice(generator().hasKey ? t('Токен удалён из настроек. Игра продолжит брать токен из .env.') : t('Токен OpenRouter удалён.'));
   } catch (error) {
     notice(error.message);
   } finally {
@@ -1350,16 +1403,16 @@ $('finish-tournament').addEventListener('click', async () => {
     await save();
     render();
     const progress = tournamentProgress();
-    $('announcement').textContent = progress.finished ? finishedMessage(progress) : 'Турнир продолжается';
+    $('announcement').textContent = progress.finished ? finishedMessage(progress) : t('Турнир продолжается');
     return;
   }
   const progress = tournamentProgress();
   const rounds = progress.limit
-    ? 'Сыграно ' + progress.completed + ' из ' + progress.limit + ' ' + plural(progress.limit, 'раунда', 'раундов', 'раундов') + '.'
-    : 'Сыграно ' + progress.completed + ' ' + plural(progress.completed, 'полный раунд', 'полных раунда', 'полных раундов') + '.';
+    ? t('Сыграно ') + progress.completed + t(' из ') + progress.limit + ' ' + roundsAfterOf(progress.limit) + '.'
+    : t('Сыграно ') + progress.completed + ' ' + plural(progress.completed, t('полный раунд'), t('полных раунда'), t('полных раундов')) + '.';
   const behind = progress.behind.length
-    ? '\nВ раунде ' + progress.round + ' ещё не ходили: ' + progress.behind.join(', ') + '.' : '';
-  if (!confirm(rounds + behind + '\n\nЗавершить турнир и подвести итоги? Новые ходы не начнутся, пока вы не нажмёте «Продолжить турнир».')) return;
+    ? t('\nВ раунде ') + progress.round + t(' ещё не ходили: ') + progress.behind.join(', ') + '.' : '';
+  if (!confirm(rounds + behind + t('\n\nЗавершить турнир и подвести итоги? Новые ходы не начнутся, пока вы не нажмёте «Продолжить турнир».'))) return;
   if (phase === 'scored') await resetTurn(true);
   state.finishedAt = new Date().toISOString();
   await save();
@@ -1369,9 +1422,9 @@ $('finish-tournament').addEventListener('click', async () => {
 
 $('reset-score').addEventListener('click', () => {
   const turns = state.attempts.length;
-  if (!confirm('Начать турнир заново?\n\nБудут удалены без возможности отмены: ' + turns + ' ' + plural(turns, 'ход', 'хода', 'ходов') +
-    ' с очками и оценками, текущий ход и отметки о выданных карточках. Участники, библиотека и настройки останутся. ' +
-    'Файлы в папке history/ на сервере не удаляются.\n\nЕсли результаты ещё нужны, сначала сохраните резервную копию.')) return;
+  if (!confirm(t('Начать турнир заново?\n\nБудут удалены без возможности отмены: ') + turns + ' ' + plural(turns, t('ход'), t('хода'), t('ходов')) +
+    t(' с очками и оценками, текущий ход и отметки о выданных карточках. Участники, библиотека и настройки останутся. ') +
+    t('Файлы в папке history/ на сервере не удаляются.\n\nЕсли результаты ещё нужны, сначала сохраните резервную копию.'))) return;
   state.attempts = [];
   state.dealtCardIds = [];
   state.finishedAt = null;
@@ -1397,16 +1450,27 @@ $('demo').addEventListener('click', () => {
 
 async function jpegFromFile(file) {
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type) || file.size > 18_000_000) {
-    throw new Error('Выберите JPEG, PNG, WebP или GIF размером до 18 МБ.');
+    throw new Error(t('Выберите JPEG, PNG, WebP или GIF размером до 18 МБ.'));
   }
+  return rasterJpeg(await toDataUrl(file), 1200);
+}
+
+async function normalizeGeneratedImage(source) {
+  if (typeof source !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,/.test(source)) {
+    throw new Error(t('Неверный формат или размер картинки.'));
+  }
+  return rasterJpeg(source, 1536);
+}
+
+async function rasterJpeg(source, maxSide) {
   const image = new Image();
-  image.src = await toDataUrl(file);
+  image.src = source;
   try {
     await image.decode();
   } catch {
-    throw new Error('Не удалось открыть выбранное изображение.');
+    throw new Error(t('Не удалось открыть выбранное изображение.'));
   }
-  const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -1414,7 +1478,9 @@ async function jpegFromFile(file) {
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', .88);
+  const jpeg = canvas.toDataURL('image/jpeg', .88);
+  if (!jpeg.startsWith('data:image/jpeg;base64,')) throw new Error(t('Неверный формат или размер картинки.'));
+  return jpeg;
 }
 
 function cardNotice(message = '') {
@@ -1459,10 +1525,11 @@ function renderLibrary() {
   const dealt = new Set(state.dealtCardIds);
   const total = state.cards.length;
   const active = state.cards.filter(isCardActive).length;
-  $('library-summary').textContent = 'Активно ' + active + ' из ' + total + ' · к выдаче ' + playableCards().length;
+  $('library-summary').textContent = t('Активно ') + active + t(' из ') + total + t(' · к выдаче ') + playableCards().length;
   $('enable-all-cards').disabled = active === total;
   $('disable-all-cards').disabled = active === 0;
-  $('library-cards').replaceChildren(...state.cards.map((card, index) => {
+  $('library-cards').replaceChildren(...state.cards.map((savedCard, index) => {
+    const card = localizeCard(savedCard, playLanguage());
     const enabled = isCardActive(card);
     const item = build('', 'li', 'library-card' + (enabled ? '' : ' is-off'));
     item.draggable = true;
@@ -1502,9 +1569,9 @@ function renderLibrary() {
 
     const handle = build('⋮⋮', 'span', 'library-card-handle');
     handle.setAttribute('aria-hidden', 'true');
-    handle.title = 'Перетащите, чтобы изменить порядок';
+    handle.title = t('Перетащите, чтобы изменить порядок');
 
-    const preview = libraryButton('', 'library-card-preview', 'Открыть карточку «' + card.name + '» крупно', () => openCardViewer(index));
+    const preview = libraryButton('', 'library-card-preview', t('Открыть карточку «') + card.name + t('» крупно'), () => openCardViewer(index));
     const image = document.createElement('img');
     image.alt = '';
     image.draggable = false;
@@ -1514,27 +1581,27 @@ function renderLibrary() {
     preview.append(image);
 
     const info = build('', 'div', 'library-card-info');
-    info.append(build((index + 1) + '. ' + card.name, 'strong'), build(card.words.join(' · ') || 'Без запрещённых слов', 'p'));
-    if (dealt.has(card.id)) info.append(build('Уже сыграна', 'small'));
-    else if (!enabled) info.append(build('Выключена, не выдаётся', 'small', 'library-card-off'));
+    info.append(build((index + 1) + '. ' + card.name, 'strong'), build(card.words.join(' · ') || t('Без запрещённых слов'), 'p'));
+    if (dealt.has(card.id)) info.append(build(t('Уже сыграна'), 'small'));
+    else if (!enabled) info.append(build(t('Выключена, не выдаётся'), 'small', 'library-card-off'));
 
     const toggle = build('', 'label', 'library-card-toggle');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = enabled;
     checkbox.dataset.toggle = card.id;
-    checkbox.setAttribute('aria-label', 'Карточка «' + card.name + '» участвует в игре');
+    checkbox.setAttribute('aria-label', t('Карточка «') + card.name + t('» участвует в игре'));
     checkbox.addEventListener('change', () => {
-      setCardActive(card, checkbox.checked);
+      setCardActive(savedCard, checkbox.checked);
       updateLibrary('[data-toggle="' + CSS.escape(card.id) + '"]');
     });
-    toggle.append(checkbox, build('В игре'));
+    toggle.append(checkbox, build(t('В игре')));
 
     const order = build('', 'div', 'library-card-order');
-    const up = libraryButton('↑', 'button tiny', 'Поднять карточку «' + card.name + '»', () => {
+    const up = libraryButton('↑', 'button tiny', t('Поднять карточку «') + card.name + '»', () => {
       if (moveCard(index, index - 1)) updateLibrary('[data-move="up"][data-card="' + CSS.escape(card.id) + '"]');
     });
-    const down = libraryButton('↓', 'button tiny', 'Опустить карточку «' + card.name + '»', () => {
+    const down = libraryButton('↓', 'button tiny', t('Опустить карточку «') + card.name + '»', () => {
       if (moveCard(index, index + 1)) updateLibrary('[data-move="down"][data-card="' + CSS.escape(card.id) + '"]');
     });
     up.dataset.move = 'up';
@@ -1544,7 +1611,7 @@ function renderLibrary() {
     down.disabled = index === total - 1;
     order.append(up, down);
 
-    const edit = libraryButton('Изменить', 'button tiny', 'Изменить карточку «' + card.name + '»', () => showCardEditor(card));
+    const edit = libraryButton(t('Изменить'), 'button tiny', t('Изменить карточку «') + card.name + '»', () => showCardEditor(card));
     item.append(handle, preview, info, toggle, order, edit);
     return item;
   }));
@@ -1556,7 +1623,7 @@ function setAllCardsActive(active) {
 }
 
 function renderCardViewer() {
-  const card = state.cards[viewerIndex];
+  const card = localizeCard(state.cards[viewerIndex], playLanguage());
   if (!card) {
     $('card-viewer').close();
     return;
@@ -1569,9 +1636,9 @@ function renderCardViewer() {
   $('card-viewer-image').classList.toggle('is-off', !enabled);
   $('card-viewer-words').replaceChildren(...(card.words.length
     ? card.words.map(word => build(word, 'li'))
-    : [build('Без запрещённых слов', 'li', 'is-empty')]));
+    : [build(t('Без запрещённых слов'), 'li', 'is-empty')]));
   $('card-viewer-active').checked = enabled;
-  $('card-viewer-status').textContent = state.dealtCardIds.includes(card.id) ? 'Уже сыграна' : enabled ? '' : 'Выключена, не выдаётся';
+  $('card-viewer-status').textContent = state.dealtCardIds.includes(card.id) ? t('Уже сыграна') : enabled ? '' : t('Выключена, не выдаётся');
   $('card-viewer-prev').disabled = $('card-viewer-next').disabled = state.cards.length < 2;
 }
 
@@ -1628,9 +1695,10 @@ $('card-viewer').addEventListener('close', () => {
   $('card-viewer-image').removeAttribute('src');
 });
 
-function showCardEditor(card) {
+function showCardEditor(entry) {
+  const card = localizeCard(entry, playLanguage());
   cardDraft = { id: card?.id, target: card?.target };
-  $('card-form-title').textContent = card ? 'Изменить карточку' : 'Новая карточка';
+  $('card-form-title').textContent = card ? t('Изменить карточку') : t('Новая карточка');
   $('card-name').value = card?.name || '';
   $('card-words').value = card?.words.join(', ') || '';
   $('card-image').value = '';
@@ -1689,27 +1757,27 @@ $('card-form').addEventListener('submit', event => {
   if (!cardDraft) return;
   const name = $('card-name').value.trim();
   const words = unique($('card-words').value.split(/[,;\n]+/));
-  if (!cardDraft.target || !name) return cardNotice('Укажите название и загрузите картинку.');
+  if (!cardDraft.target || !name) return cardNotice(t('Укажите название и загрузите картинку.'));
   if (words.length > 20 || words.some(word => word.length > 60)) {
-    return cardNotice('До 20 запрещённых слов или фраз, не более 60 символов на каждое.');
+    return cardNotice(t('До 20 запрещённых слов или фраз, не более 60 символов на каждое.'));
   }
   if (state.cards.some(card => card.id !== cardDraft.id && card.target === cardDraft.target)) {
-    return cardNotice('Эта картинка уже есть в библиотеке.');
+    return cardNotice(t('Эта картинка уже есть в библиотеке.'));
   }
   const previous = state.cards.findIndex(item => item.id === cardDraft.id);
   // Сохраняем поля карточки, которых нет в форме, например флаг active.
   const card = { ...state.cards[previous], ...cardDraft, id: cardDraft.id || crypto.randomUUID(), name, words };
   if (previous < 0) state.cards.push(card);
-  else state.cards[previous] = card;
+  else state.cards[previous] = preserveCardDefaults(state.cards[previous], card, playLanguage());
   storeLibrary();
 });
 $('delete-card').addEventListener('click', () => {
-  const card = state.cards.find(item => item.id === cardDraft?.id);
+  const card = localizeCard(state.cards.find(item => item.id === cardDraft?.id), playLanguage());
   if (!card) return;
   const played = state.dealtCardIds.includes(card.id);
-  if (!confirm('Удалить карточку «' + card.name + '» из библиотеки?\n\nКартинка и запретные слова карточки будут удалены без возможности отмены. ' +
-    (played ? 'Сыгранные с ней ходы и очки останутся в таблице. ' : '') +
-    'Вернуть карточку можно только из резервной копии.')) return;
+  if (!confirm(t('Удалить карточку «') + card.name + t('» из библиотеки?\n\nКартинка и запретные слова карточки будут удалены без возможности отмены. ') +
+    (played ? t('Сыгранные с ней ходы и очки останутся в таблице. ') : '') +
+    t('Вернуть карточку можно только из резервной копии.'))) return;
   state.cards = state.cards.filter(item => item.id !== card.id);
   storeLibrary();
 });
@@ -1719,43 +1787,43 @@ function formatModel(model, effort) {
 }
 
 function describeImageSource({ imageProvider, imageModel }) {
-  if (imageProvider === 'openrouter') return 'OpenRouter · ' + (imageModel || 'модель не записана');
+  if (imageProvider === 'openrouter') return 'OpenRouter · ' + (imageModel || t('модель не записана'));
   if (imageProvider === 'codex') return 'Codex · ImageGen';
-  if (imageProvider === 'file') return 'загружена ведущим';
+  if (imageProvider === 'file') return t('загружена ведущим');
   return '';
 }
 
 // У старых оценок нет judgeProvider: показываем только модель, как раньше.
 function describeJudgeModel({ model, reasoningEffort, judgeProvider, judgeFallback }) {
-  const name = model ? formatModel(model, reasoningEffort) : 'модель не записана';
-  if (judgeProvider === 'openrouter') return 'OpenRouter · ' + name + (judgeFallback ? ' (запасной)' : '');
+  const name = model ? formatModel(model, reasoningEffort) : t('модель не записана');
+  if (judgeProvider === 'openrouter') return 'OpenRouter · ' + name + (judgeFallback ? t(' (запасной)') : '');
   if (judgeProvider === 'codex') return 'Codex · ' + name;
   return name;
 }
 
 function describeJudge(evaluation, attempt) {
   const details = [];
-  if (evaluation.model || evaluation.judgeProvider) details.push('Судья: ' + describeJudgeModel(evaluation));
-  if (attempt.wordModel) details.push('Слова: ' + formatModel(attempt.wordModel, attempt.wordReasoningEffort));
+  if (evaluation.model || evaluation.judgeProvider) details.push(t('Судья: ') + describeJudgeModel(evaluation));
+  if (attempt.wordModel) details.push(t('Слова: ') + formatModel(attempt.wordModel, attempt.wordReasoningEffort));
   const imageSource = describeImageSource(attempt);
-  if (imageSource) details.push('Картинка: ' + imageSource);
+  if (imageSource) details.push(t('Картинка: ') + imageSource);
   const images = evaluation.imageFingerprints;
   if (images?.original && images.generated) {
-    details.push('Оригинал ' + images.original.slice(0, 10) + ' · результат ' + images.generated.slice(0, 10));
+    details.push(t('Оригинал ') + images.original.slice(0, 10) + t(' · результат ') + images.generated.slice(0, 10));
   }
   return details.join(' · ');
 }
 
 function historyPictures(pictures) {
   const pair = build('', 'div', 'history-pictures');
-  for (const [label, source] of [['Оригинал', pictures.original], ['Картинка ИИ', pictures.generated]]) {
+  for (const [label, source] of [[t('Оригинал'), pictures.original], [t('Картинка ИИ'), pictures.generated]]) {
     const figure = document.createElement('figure');
     const image = document.createElement('img');
     image.src = source;
     image.alt = label;
     image.loading = 'lazy';
     const caption = build(label, 'figcaption');
-    image.addEventListener('error', () => { caption.textContent = label + ' · файл отсутствует'; }, { once: true });
+    image.addEventListener('error', () => { caption.textContent = label + t(' · файл отсутствует'); }, { once: true });
     figure.append(image, caption);
     pair.append(figure);
   }
@@ -1768,22 +1836,22 @@ $('open-history').addEventListener('click', () => {
     const history = build('', 'article', 'history-item');
     const line = build('', 'header', 'history-line');
     const label = [players.get(attempt.playerId) || attempt.playerId, attempt.cardName].filter(Boolean).join(' · ');
-    line.append(build(label, 'strong'), build(attempt.score + '% · ' + attempt.points + ' очк.', 'strong'));
+    line.append(build(label, 'strong'), build(attempt.score + '% · ' + attempt.points + t(' очк.'), 'strong'));
     history.append(line);
     if (attempt.pictures) history.append(historyPictures(attempt.pictures));
     const result = attempt.evaluation;
     if (!result) {
-      history.append(build('Для этого хода сохранён итоговый процент.', 'p'));
+      history.append(build(t('Для этого хода сохранён итоговый процент.'), 'p'));
       return history;
     }
     history.append(
-      build('Сюжет ' + result.scene + '% · композиция ' + result.layout + '% · внешний вид ' + result.appearance + '%', 'p'),
+      build(t('Сюжет ') + result.scene + t('% · композиция ') + result.layout + t('% · внешний вид ') + result.appearance + '%', 'p'),
       build(result.verdict, 'p'),
     );
     if (attempt.violations?.length) {
-      history.append(build('Запрещённые слова: ' + attempt.violations.join(', ') +
-        '. Списано очков: ' + (attempt.score - attempt.points) + '.' +
-        (attempt.allWordsSpoken ? ' Прозвучал весь список.' : ''), 'p'));
+      history.append(build(t('Запрещённые слова: ') + attempt.violations.join(', ') +
+        t('. Списано очков: ') + (attempt.score - attempt.points) + '.' +
+        (attempt.allWordsSpoken ? t(' Прозвучал весь список.') : ''), 'p'));
     }
     const meta = describeJudge(result, attempt);
     if (meta) history.append(build(meta, 'small'));
@@ -1837,12 +1905,12 @@ $('start').addEventListener('click', async () => {
 $('stop-generation').addEventListener('click', () => {
   if (!cancelImageGeneration()) return;
   render();
-  $('announcement').textContent = 'Останавливаем генерацию';
+  $('announcement').textContent = t('Останавливаем генерацию');
 });
 function openDescription() {
   if (!state.round || phase === 'demo') return;
   const transcript = state.round.transcript;
-  $('text-title').textContent = transcript ? 'Расшифровка хода' : 'Описание картинки';
+  $('text-title').textContent = transcript ? t('Расшифровка хода') : t('Описание картинки');
   $('description-hint').hidden = !state.round?.needsDescription;
   $('description').value = transcript || '';
   $('text-dialog').showModal();
@@ -1897,9 +1965,9 @@ function confirmPlayerRemoval(names) {
     .map(player => ({ name: player.name, turns: state.attempts.filter(attempt => attempt.playerId === player.id).length }))
     .filter(player => player.turns);
   if (!removed.length) return true;
-  const list = removed.map(player => '• ' + player.name + ' — ' + player.turns + ' ' + plural(player.turns, 'ход', 'хода', 'ходов')).join('\n');
-  return confirm('Убрать из турнира участников с сыгранными ходами?\n\n' + list +
-    '\n\nИх очки пропадут из таблицы и итогов турнира. Если снова добавить участника с тем же именем, его ходы вернутся.');
+  const list = removed.map(player => '• ' + player.name + ' — ' + player.turns + ' ' + plural(player.turns, t('ход'), t('хода'), t('ходов'))).join('\n');
+  return confirm(t('Убрать из турнира участников с сыгранными ходами?\n\n') + list +
+    t('\n\nИх очки пропадут из таблицы и итогов турнира. Если снова добавить участника с тем же именем, его ходы вернутся.'));
 }
 
 function fileStamp(date = new Date()) {
@@ -1922,18 +1990,18 @@ function turnColumns(ranking) {
   return Math.max(0, ...ranking.map(player => player.turns.length));
 }
 
-function csvCell(value) {
+function csvCell(value, separator) {
   let text = value === null || value === undefined ? '' : String(value);
   // Excel не должен принимать имя участника за формулу.
   if (/^[=+\-@]/.test(text) && !/^-?\d+$/.test(text)) text = "'" + text;
-  return /[";\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+  return text.includes(separator) || /["\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 }
 
 function standingsCsv(ranking) {
   const columns = turnColumns(ranking);
   const turns = Array.from({ length: columns }, (_, index) => index);
   const rows = [
-    ['Место', 'Участник', ...turns.map(index => 'Ход ' + (index + 1)), 'Среднее сходство, %', 'Запретные слова', 'Итого очков'],
+    [t('Место'), t('Участник'), ...turns.map(index => t('Ход ') + (index + 1)), t('Среднее сходство, %'), t('Запретные слова'), t('Итого очков')],
     ...ranking.map(player => [
       player.place ?? '',
       player.name,
@@ -1943,7 +2011,8 @@ function standingsCsv(ranking) {
       player.points,
     ]),
   ];
-  return '\ufeff' + rows.map(row => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+  const separator = getLanguage() === 'en' ? ',' : ';';
+  return '\ufeff' + rows.map(row => row.map(cell => csvCell(cell, separator)).join(separator)).join('\r\n') + '\r\n';
 }
 
 function fitText(context, text, width) {
@@ -1959,12 +2028,12 @@ function drawStandings(ranking) {
   const colors = { text: '#f8f2e7', muted: '#a7b3a8', gold: '#f0c77e', red: '#f2a5a1', line: '#34443a' };
   const columns = turnColumns(ranking);
   const layout = [
-    { key: 'place', title: 'Место', width: 88 },
-    { key: 'name', title: 'Участник', width: 300, align: 'left' },
-    ...Array.from({ length: columns }, (_, index) => ({ key: 'turn', index, title: 'Ход ' + (index + 1), width: 124 })),
-    { key: 'average', title: 'Сходство', width: 150 },
-    { key: 'words', title: 'Запретные', width: 120 },
-    { key: 'total', title: 'Итого', width: 140 },
+    { key: 'place', title: t('Место'), width: 88 },
+    { key: 'name', title: t('Участник'), width: 300, align: 'left' },
+    ...Array.from({ length: columns }, (_, index) => ({ key: 'turn', index, title: t('Ход ') + (index + 1), width: 124 })),
+    { key: 'average', title: t('Сходство'), width: 150 },
+    { key: 'words', title: t('Запретные'), width: 120 },
+    { key: 'total', title: t('Итого'), width: 140 },
   ];
   const tableWidth = layout.reduce((sum, column) => sum + column.width, 0);
   const width = Math.max(1000, tableWidth + 112);
@@ -2005,23 +2074,23 @@ function drawStandings(ranking) {
   context.fillStyle = colors.gold;
   context.font = '700 13px ' + sans;
   context.letterSpacing = '3px';
-  context.fillText('PROMPT PARTY · ИТОГИ ТУРНИРА', left + 48, 74);
+  context.fillText(t('PROMPT PARTY · ИТОГИ ТУРНИРА'), left + 48, 74);
   context.letterSpacing = '0px';
   context.textBaseline = 'alphabetic';
   context.font = '400 50px ' + serif;
   context.fillStyle = colors.text;
-  context.fillText('Таблица турнира', left, 150);
-  const titleWidth = context.measureText('Таблица турнира').width;
+  context.fillText(t('Таблица турнира'), left, 150);
+  const titleWidth = context.measureText(t('Таблица турнира')).width;
   context.fillStyle = colors.gold;
   context.fillText('.', left + titleWidth, 150);
   const played = ranking.reduce((sum, player) => sum + player.turns.length, 0);
-  const date = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  const date = new Intl.DateTimeFormat(getLanguage(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   context.font = '500 17px ' + sans;
   context.fillStyle = colors.muted;
   context.textAlign = 'right';
   context.fillText(date, left + tableWidth, 120);
-  context.fillText(ranking.length + ' ' + plural(ranking.length, 'участник', 'участника', 'участников') +
-    ' · ' + played + ' ' + plural(played, 'ход', 'хода', 'ходов'), left + tableWidth, 148);
+  context.fillText(ranking.length + ' ' + plural(ranking.length, t('участник'), t('участника'), t('участников')) +
+    ' · ' + played + ' ' + plural(played, t('ход'), t('хода'), t('ходов')), left + tableWidth, 148);
 
   let x = left;
   context.font = '650 13px ' + sans;
@@ -2128,15 +2197,15 @@ function drawStandings(ranking) {
     context.textAlign = 'center';
     context.fillStyle = colors.muted;
     context.font = '500 18px ' + sans;
-    context.fillText('Участников пока нет', width / 2, top + headHeight + rowHeight / 2);
+    context.fillText(t('Участников пока нет'), width / 2, top + headHeight + rowHeight / 2);
   }
   context.textAlign = 'left';
   context.textBaseline = 'alphabetic';
   context.fillStyle = colors.muted;
   context.font = '500 13px ' + sans;
-  context.fillText('Очки за ход: сходство − ' + penaltyPerWord + ' за каждое разное запретное слово, не ниже 0.', left, height - 46);
+  context.fillText(t('Очки за ход: сходство − ') + penaltyPerWord + t(' за каждое разное запретное слово, не ниже 0.'), left, height - 46);
   context.textAlign = 'right';
-  context.fillText('Сформировано ' + new Date().toLocaleString('ru', { dateStyle: 'short', timeStyle: 'short' }), left + tableWidth, height - 46);
+  context.fillText(t('Сформировано ') + new Date().toLocaleString(getLanguage(), { dateStyle: 'short', timeStyle: 'short' }), left + tableWidth, height - 46);
   return canvas;
 }
 
@@ -2166,9 +2235,9 @@ function backupSummary(data) {
   const players = data.players?.length || 0;
   const turns = data.attempts?.length || 0;
   const cards = data.cards?.length || 0;
-  return players + ' ' + plural(players, 'участник', 'участника', 'участников') +
-    ', ' + turns + ' ' + plural(turns, 'ход', 'хода', 'ходов') +
-    ', ' + cards + ' ' + plural(cards, 'карточка', 'карточки', 'карточек');
+  return players + ' ' + plural(players, t('участник'), t('участника'), t('участников')) +
+    ', ' + turns + ' ' + plural(turns, t('ход'), t('хода'), t('ходов')) +
+    ', ' + cards + ' ' + plural(cards, t('карточка'), t('карточки'), t('карточек'));
 }
 
 function readBackup(text) {
@@ -2176,34 +2245,24 @@ function readBackup(text) {
   try {
     backup = JSON.parse(text);
   } catch {
-    throw new Error('Файл не похож на резервную копию: это не JSON.');
+    throw new Error(t('Файл не похож на резервную копию: это не JSON.'));
   }
-  if (backup?.format !== backupFormat) throw new Error('Это не резервная копия НГ игры.');
-  if (!Number.isInteger(backup.version) || backup.version < 1) throw new Error('Неизвестная версия резервной копии.');
+  if (backup?.format !== backupFormat) throw new Error(t('Это не резервная копия Prompt Party.'));
+  if (!Number.isInteger(backup.version) || backup.version < 1) throw new Error(t('Неизвестная версия резервной копии.'));
   if (backup.version > backupVersion) {
-    throw new Error('Копия сделана более новой версией игры (формат ' + backup.version + '). Обновите игру и повторите.');
+    throw new Error(t('Копия сделана более новой версией игры (формат ') + backup.version + t('). Обновите игру и повторите.'));
   }
-  const data = backup.state;
-  const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-  const isPicture = value => typeof value === 'string' && /^(data:image\/|\/(?!\/))/.test(value);
-  const valid = isObject(data) &&
-    Array.isArray(data.cards) && data.cards.every(card => isObject(card) && typeof card.id === 'string' &&
-      typeof card.name === 'string' && isPicture(card.target) && Array.isArray(card.words)) &&
-    Array.isArray(data.players) && data.players.every(player => isObject(player) && typeof player.id === 'string' && typeof player.name === 'string') &&
-    Array.isArray(data.attempts) && data.attempts.every(attempt => isObject(attempt) && Number.isFinite(attempt.points)) &&
-    (data.dealtCardIds === undefined || Array.isArray(data.dealtCardIds)) &&
-    (data.round === undefined || data.round === null || isObject(data.round));
-  if (!valid) throw new Error('Резервная копия повреждена: участники, ходы или карточки записаны не полностью.');
+  if (!validBackupState(backup.state)) throw new Error(t('Резервная копия повреждена: участники, ходы или карточки записаны не полностью.'));
   return backup;
 }
 
 $('save-backup').addEventListener('click', () => {
   const backup = { format: backupFormat, version: backupVersion, app: 'Prompt Party', savedAt: new Date().toISOString(), state };
   downloadBlob(new Blob([JSON.stringify(backup)], { type: 'application/json' }), 'ng-igra-backup-' + fileStamp() + '.json');
-  notice('Копия сохранена: ' + backupSummary(state) + '. Картинки из history/ в неё не входят.');
+  notice(t('Копия сохранена: ') + backupSummary(state) + t('. Картинки из history/ в неё не входят.'));
 });
 $('restore-backup').addEventListener('click', () => {
-  if (busy()) return notice('Восстановить копию можно после окончания хода.');
+  if (busy()) return notice(t('Восстановить копию можно после окончания хода.'));
   $('backup-file').click();
 });
 $('backup-file').addEventListener('change', async () => {
@@ -2212,24 +2271,24 @@ $('backup-file').addEventListener('change', async () => {
   if (!file) return;
   let backup;
   try {
-    if (file.size > 500_000_000) throw new Error('Файл слишком большой для резервной копии.');
+    if (file.size > 500_000_000) throw new Error(t('Файл слишком большой для резервной копии.'));
     backup = readBackup(await file.text());
   } catch (error) {
     return notice(error.message);
   }
-  if (busy()) return notice('Восстановить копию можно после окончания хода.');
+  if (busy()) return notice(t('Восстановить копию можно после окончания хода.'));
   const savedAt = new Date(backup.savedAt);
-  const when = Number.isNaN(savedAt.getTime()) ? '' : ' от ' + savedAt.toLocaleString('ru', { dateStyle: 'long', timeStyle: 'short' });
-  if (!confirm('Восстановить турнир из копии' + when + '?\n\nВ копии: ' + backupSummary(backup.state) + '.\nСейчас: ' + backupSummary(state) +
-    '.\n\nТекущие участники, очки, ходы, библиотека карточек и настройки будут заменены без возможности отмены. ' +
-    'Если они нужны, сначала сохраните резервную копию.')) return;
-  state = structuredClone(initialState);
-  state = restoreSavedGame(backup.state);
+  const when = Number.isNaN(savedAt.getTime()) ? '' : t(' от ') + savedAt.toLocaleString(getLanguage(), { dateStyle: 'long', timeStyle: 'short' });
+  if (!confirm(t('Восстановить турнир из копии') + when + t('?\n\nВ копии: ') + backupSummary(backup.state) + t('.\nСейчас: ') + backupSummary(state) +
+    t('.\n\nТекущие участники, очки, ходы, библиотека карточек и настройки будут заменены без возможности отмены. ') +
+    t('Если они нужны, сначала сохраните резервную копию.'))) return;
+  const next = restoreSavedGame(backup.state);
+  if (!await save(next)) return notice(t('Не удалось сохранить копию. Текущий турнир не изменён.'));
+  state = next;
   retry = null;
-  await save();
   $('settings-dialog').close();
   restoreTurn();
-  $('announcement').textContent = 'Турнир восстановлен из резервной копии';
+  $('announcement').textContent = t('Турнир восстановлен из резервной копии');
 });
 
 // ── Шоу: выход результата хода, финал турнира и звуки ──
@@ -2383,13 +2442,13 @@ function showResultReveal({ round, attempt, before, demo = false }) {
   const player = state.players.find(entry => entry.id === round.playerId);
   reveal = { round, before, demo, playerId: round.playerId };
 
-  $('reveal-eyebrow').textContent = demo ? '✦ Демо-раунд · вне зачёта' : '✦ Результат хода' + (round.cardName ? ' · ' + round.cardName : '');
-  $('reveal-title').textContent = demo ? 'Пример хода' : player?.name || 'Ход завершён';
+  $('reveal-eyebrow').textContent = demo ? t('✦ Демо-раунд · вне зачёта') : t('✦ Результат хода') + (round.cardName ? ' · ' + round.cardName : '');
+  $('reveal-title').textContent = demo ? t('Пример хода') : player?.name || t('Ход завершён');
   $('reveal-target').src = round.target;
   $('reveal-generated').src = round.generated;
   $('reveal-percent').textContent = '0';
   $('reveal-status').textContent = '';
-  const metrics = [['Сюжет', evaluation.scene], ['Композиция', evaluation.layout], ['Внешний вид', evaluation.appearance]].map(([label, value]) => {
+  const metrics = [[t('Сюжет'), evaluation.scene], [t('Композиция'), evaluation.layout], [t('Внешний вид'), evaluation.appearance]].map(([label, value]) => {
     const bar = node('span', 'reveal-bar');
     bar.style.setProperty('--value', (value ?? 0) + '%');
     return node('div', 'reveal-metric', build(label, 'span'), bar, build((value ?? '—') + '%', 'strong'));
@@ -2401,12 +2460,12 @@ function showResultReveal({ round, attempt, before, demo = false }) {
   $('reveal-penalties').hidden = !chips.length;
   const formula = points < score && !allWordsSpoken ? score + ' − ' + (score - points) + ' = ' + points : '';
   $('reveal-total').replaceChildren(
-    build(demo ? 'Демо вне зачёта' : allWordsSpoken ? 'Прозвучал весь список' : 'Итог хода', 'span'),
+    build(demo ? t('Демо вне зачёта') : allWordsSpoken ? t('Прозвучал весь список') : t('Итог хода'), 'span'),
     build(points, 'strong'),
     build(pointsWord(points) + (formula ? ' · ' + formula : ''), 'small'),
   );
   $('reveal-total').classList.remove('shown');
-  $('reveal-scoreboard').textContent = demo ? 'Закрыть' : 'К таблице →';
+  $('reveal-scoreboard').textContent = demo ? t('Закрыть') : t('К таблице →');
   $('reveal-skip').hidden = false;
   $('reveal-dialog').classList.remove('settled');
 
@@ -2427,8 +2486,8 @@ function showResultReveal({ round, attempt, before, demo = false }) {
       $('reveal-total').classList.add('shown');
       if (!fast) playSound('pop');
       $('reveal-skip').hidden = true;
-      $('reveal-status').textContent = (demo ? 'Демо: ' : (player?.name || 'Игрок') + ': ') + 'сходство ' + score + '%, ' +
-        (words.length ? 'запретные слова: ' + words.join(', ') + ', ' : '') + points + ' ' + pointsWord(points) + '.';
+      $('reveal-status').textContent = (demo ? t('Демо: ') : (player?.name || t('Игрок')) + ': ') + t('сходство ') + score + '%, ' +
+        (words.length ? t('запретные слова: ') + words.join(', ') + ', ' : '') + points + ' ' + pointsWord(points) + '.';
     } },
   ];
   if (!$('reveal-dialog').open) $('reveal-dialog').showModal();
@@ -2515,28 +2574,28 @@ function finaleNominations(played) {
   const scored = attempts.filter(attempt => Number.isFinite(attempt.score));
   if (scored.length) {
     const { best, items } = leaders(scored, attempt => attempt.score);
-    nominations.push({ icon: '◎', title: 'Лучшее сходство за ход', winner: namesOf(items.map(item => item.playerId)), value: best + '%' });
+    nominations.push({ icon: '◎', title: t('Лучшее сходство за ход'), winner: namesOf(items.map(item => item.playerId)), value: best + '%' });
   }
   const clean = leaders(played, player => player.words, -1);
   nominations.push({
-    icon: '✧', title: 'Самый чистый язык', winner: namesOf(clean.items.map(item => item.id)),
-    value: clean.best ? clean.best + ' ' + plural(clean.best, 'запретное слово', 'запретных слова', 'запретных слов') : 'ни одного запретного слова',
+    icon: '✧', title: t('Самый чистый язык'), winner: namesOf(clean.items.map(item => item.id)),
+    value: clean.best ? clean.best + ' ' + plural(clean.best, t('запретное слово'), t('запретных слова'), t('запретных слов')) : t('ни одного запретного слова'),
   });
   const turn = leaders(attempts, attempt => attempt.points);
   nominations.push({
-    icon: '★', title: 'Лучший ход', winner: namesOf(turn.items.map(item => item.playerId)),
+    icon: '★', title: t('Лучший ход'), winner: namesOf(turn.items.map(item => item.playerId)),
     value: turn.best + ' ' + pointsWord(turn.best) + (turn.items.length === 1 && turn.items[0].cardName ? ' · ' + turn.items[0].cardName : ''),
   });
   const averaged = played.filter(player => player.average !== null);
   if (averaged.length >= 2) {
     const steady = leaders(averaged, player => player.average);
-    nominations.push({ icon: '◉', title: 'Самый меткий глаз', note: 'лучшее среднее сходство', winner: namesOf(steady.items.map(item => item.id)), value: steady.best + '%' });
+    nominations.push({ icon: '◉', title: t('Самый меткий глаз'), note: t('лучшее среднее сходство'), winner: namesOf(steady.items.map(item => item.id)), value: steady.best + '%' });
   }
   const bold = leaders(played, player => player.words);
   if (played.length >= 2 && bold.best > 0 && bold.items.length < played.length) {
     nominations.push({
-      icon: '⊘', title: 'Смелость слова', note: 'больше всех запретных слов', winner: namesOf(bold.items.map(item => item.id)),
-      value: bold.best + ' ' + plural(bold.best, 'запретное слово', 'запретных слова', 'запретных слов'),
+      icon: '⊘', title: t('Смелость слова'), note: t('больше всех запретных слов'), winner: namesOf(bold.items.map(item => item.id)),
+      value: bold.best + ' ' + plural(bold.best, t('запретное слово'), t('запретных слова'), t('запретных слов')),
     });
   }
   return nominations;
@@ -2604,8 +2663,8 @@ function openFinale() {
   const played = ranking.filter(player => player.turns.length);
   $('finale-empty').hidden = played.length > 0;
   $('finale-empty').textContent = ranking.length
-    ? 'Ходов пока не было. Итоги появятся после первого хода.'
-    : 'Добавьте участников и сыграйте хотя бы один ход.';
+    ? t('Ходов пока не было. Итоги появятся после первого хода.')
+    : t('Добавьте участников и сыграйте хотя бы один ход.');
   $('podium').hidden = $('nominations').hidden = $('finale-replay').hidden = !played.length;
   $('finale-status').textContent = '';
   const podium = played.slice(0, 3).map((player, index) => {
@@ -2613,7 +2672,7 @@ function openFinale() {
       node('div', 'podium-person',
         build(player.name, 'strong', 'podium-name'),
         build(player.points + ' ' + pointsWord(player.points), 'span', 'podium-points'),
-        build('сходство ' + player.average + '% · ' + player.turns.length + ' ' + plural(player.turns.length, 'ход', 'хода', 'ходов'), 'small'),
+        build(t('сходство ') + player.average + '% · ' + player.turns.length + ' ' + plural(player.turns.length, t('ход'), t('хода'), t('ходов')), 'small'),
       ),
       node('div', 'podium-block', build(player.place, 'span', 'podium-place')),
     );
@@ -2647,7 +2706,7 @@ function openFinale() {
     })),
     ...nominations.map((item, index) => ({ delay: index ? 450 : 1200, run: () => item.classList.add('shown') })),
     { delay: 100, run: () => {
-      $('finale-status').textContent = 'Победитель: ' + namesOf(played.filter(player => player.place === 1).map(player => player.id)) + '.';
+      $('finale-status').textContent = t('Победитель: ') + namesOf(played.filter(player => player.place === 1).map(player => player.id)) + '.';
     } },
   ]);
 }
@@ -2663,7 +2722,63 @@ $('finale-dialog').addEventListener('close', () => {
 });
 $('test-sound').addEventListener('click', () => playSound('fanfare', { volume: Number($('sound-volume').value), force: true }));
 
-if (window.location.protocol !== 'file:') {
+// The whole tournament is a single IndexedDB record. Only one tab may edit it.
+async function claimTournament() {
+  if (!navigator.locks) return true;
+  return new Promise((resolve, reject) => {
+    navigator.locks.request('new-year-game:current', { ifAvailable: true }, lock => {
+      resolve(Boolean(lock));
+      if (!lock) return;
+      return new Promise(release => {
+        window.addEventListener('pagehide', () => {
+          db?.close();
+          db = null;
+          release();
+        }, { once: true });
+      });
+    }).catch(reject);
+  });
+}
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
+
+if (window.location.protocol !== 'file:' && !await claimTournament().catch(() => false)) {
+  const title = document.createElement('h1');
+  title.id = 'session-conflict';
+  title.textContent = t('Игра открыта в другой вкладке');
+  const message = document.createElement('p');
+  message.textContent = t('Закройте другую вкладку с игрой, затем обновите эту страницу.');
+  const reload = document.createElement('button');
+  reload.className = 'button primary';
+  reload.textContent = t('Обновить');
+  reload.onclick = () => location.reload();
+  $('launch-page').replaceChildren(title, message, reload);
+}
+
+$('language').value = getLanguage();
+$('language').addEventListener('change', async event => {
+  const selector = event.currentTarget;
+  const next = selector.value;
+  selector.value = getLanguage();
+  if (busy() || phase === 'failed' || next === getLanguage()) return;
+  // Wait for pending storage writes before reloading the static UI. Never
+  // discard a tournament when storage is disabled or the quota is exhausted.
+  selector.disabled = true;
+  $('game').inert = true;
+  const hasProgress = !db && JSON.stringify(state) !== JSON.stringify(initialState);
+  if ((db ? await save() : !hasProgress) && rememberLanguage(next)) {
+    window.location.reload();
+    return;
+  }
+  $('game').inert = false;
+  selector.disabled = false;
+  roundError = t('Не удалось сменить язык. Разрешите локальное сохранение в браузере.');
+  renderError();
+});
+
+if (window.location.protocol !== 'file:' && !document.getElementById('session-conflict')) {
   const [saved, status] = await Promise.allSettled([load(), api('status')]);
   if (saved.status === 'fulfilled' && saved.value) {
     state = restoreSavedGame(saved.value);
@@ -2677,7 +2792,8 @@ if (window.location.protocol !== 'file:') {
   restoreTurn();
   await archiveLastRound();
   if (saved.status === 'rejected') {
-    roundError = 'Браузер заблокировал локальное сохранение. Игра доступна до закрытия страницы.';
+    db = null;
+    storageError = t('Браузер заблокировал локальное сохранение. Игра доступна до закрытия страницы.');
     renderError();
   }
   $('launch-page').hidden = true;
