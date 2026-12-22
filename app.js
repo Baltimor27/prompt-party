@@ -30,7 +30,7 @@ const initialState = {
   cards: starterCards,
   seededLibraryIds: libraryCards.map(card => card.id),
   dealtCardIds: [],
-  duration: 20,
+  duration: 35,
   audioApp: null,
   speechLanguage: 'auto',
   zeroWhenAllWords: true,

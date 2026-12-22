@@ -40,7 +40,7 @@ export const translations = {
   "Промпт": "Prompt",
   "Управление раундом и турнир": "Round controls and tournament",
   "Ход игрока": "Player’s turn",
-  "20 сек": "20 s",
+  "35 сек": "35 s",
   "Текущий игрок": "Current player",
   "До старта": "Ready",
   "Прогресс обработки хода": "Turn progress",

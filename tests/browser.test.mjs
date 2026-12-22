@@ -95,6 +95,21 @@ async function game(t, options = {}) {
   return { page, calls: api => calls.filter(c => c.api === api) };
 }
 
+test('fresh game starts at 35 seconds and retains a host-selected timer on reload', async t => {
+  const { page: p } = await game(t);
+  assert.equal(await p.textContent('#seconds'), '35');
+  assert.match(await p.textContent('#edit-duration'), /35/);
+  await p.click('#settings');
+  assert.equal(await p.inputValue('#duration'), '35');
+  await p.fill('#duration', '20');
+  await saveSettings(p);
+  await p.reload();
+  await p.waitForSelector('#game');
+  assert.equal(await p.textContent('#seconds'), '20');
+  await p.click('#settings');
+  assert.equal(await p.inputValue('#duration'), '20');
+});
+
 async function setup(p, players = 'Лена', rounds = '1') {
   await p.click('#settings');
   await p.fill('#names', players);
@@ -270,7 +285,7 @@ test('record fake microphone and submit audio bytes to local transcription', asy
   await setup(p);
   await p.click('#start');
   await p.waitForSelector('#target');
-  await p.waitForFunction(() => Number(document.querySelector('#seconds').textContent) < 20);
+  await p.waitForFunction(() => Number(document.querySelector('#seconds').textContent) < 35);
   await p.click('#start');
   await result(p, 90);
   assert.ok(calls('transcribe')[0].size > 0);
