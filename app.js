@@ -1,3 +1,5 @@
+import { isRetiredLibraryCard, libraryCards, mergeLibraryCards } from './library-cards.mjs';
+
 const $ = id => document.getElementById(id);
 const original = '/assets/original.jpg';
 const defaultWords = ['кот', 'ёлка', 'колпак', 'диско-шар', 'рыжий'];
@@ -8,6 +10,7 @@ const starterCards = [
   { id: 'snowman', name: 'Снеговик на кухне', target: '/assets/snowman.jpg', words: ['снеговик', 'кухня', 'блины', 'сковорода', 'морковь'] },
   { id: 'rocket', name: 'Мандариновая ракета', target: '/assets/rocket.jpg', words: ['мандарин', 'ракета', 'космос', 'луна', 'звезда'] },
   { id: 'raccoon', name: 'Енот в сугробе', target: '/assets/raccoon.jpg', words: ['енот', 'лыжи', 'снег', 'подарок', 'шапка'] },
+  ...libraryCards,
 ];
 const demoText = 'Реалистичный горизонтальный снимок. На бордовом фоне сидит полосатый усатый зверёк с золотым конусом на голове. Слева от него хвойное деревце с огоньками, справа серебристая сфера из зеркалец. Под ними узорчатый ковёр.';
 const demoRound = {
@@ -28,6 +31,7 @@ const demoRound = {
 
 const initialState = {
   cards: starterCards,
+  seededLibraryIds: libraryCards.map(card => card.id),
   dealtCardIds: [],
   duration: 20,
   audioApp: null,
@@ -286,6 +290,7 @@ function restoreSavedGame(saved) {
     delete restored.target;
     delete restored.words;
   }
+  Object.assign(restored, mergeLibraryCards(restored.cards, saved.seededLibraryIds));
   // Старые сохранения и копии без полей раундов: без ограничения и не завершён.
   const limit = Number(restored.roundLimit);
   restored.roundLimit = Number.isInteger(limit) && limit >= 1 && limit <= 20 ? limit : null;
@@ -295,6 +300,15 @@ function restoreSavedGame(saved) {
     restored.attempts = restored.attempts.map(attempt => attempt.id === last.id && !attempt.evaluation
       ? { ...attempt, cardName: last.cardName, evaluation: last.evaluation, violations: last.violations }
       : attempt);
+  }
+  if (last && isRetiredLibraryCard(last.cardId, last.target)) {
+    if (!last.evaluation) {
+      // Незачтённый ход с удалённой карточкой нельзя продолжить.
+      restored.round = null;
+    } else if (isRetiredLibraryCard(null, last.target)) {
+      const archivedOriginal = restored.attempts.find(attempt => attempt.id === last.id)?.pictures?.original;
+      restored.round = archivedOriginal ? { ...last, target: archivedOriginal } : null;
+    }
   }
   return restored;
 }
@@ -1492,9 +1506,11 @@ function renderLibrary() {
 
     const preview = libraryButton('', 'library-card-preview', 'Открыть карточку «' + card.name + '» крупно', () => openCardViewer(index));
     const image = document.createElement('img');
-    image.src = card.target;
     image.alt = '';
     image.draggable = false;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = card.target;
     preview.append(image);
 
     const info = build('', 'div', 'library-card-info');
@@ -2649,7 +2665,14 @@ $('test-sound').addEventListener('click', () => playSound('fanfare', { volume: N
 
 if (window.location.protocol !== 'file:') {
   const [saved, status] = await Promise.allSettled([load(), api('status')]);
-  if (saved.status === 'fulfilled' && saved.value) state = restoreSavedGame(saved.value);
+  if (saved.status === 'fulfilled' && saved.value) {
+    state = restoreSavedGame(saved.value);
+    const libraryChanged = state.cards.length !== saved.value.cards?.length ||
+      state.cards.some((card, index) => card.id !== saved.value.cards?.[index]?.id);
+    const seedsChanged = state.seededLibraryIds.length !== saved.value.seededLibraryIds?.length ||
+      state.seededLibraryIds.some((id, index) => id !== saved.value.seededLibraryIds?.[index]);
+    if (libraryChanged || seedsChanged || state.round !== saved.value.round) await save();
+  }
   if (status.status === 'fulfilled') engines = status.value;
   restoreTurn();
   await archiveLastRound();

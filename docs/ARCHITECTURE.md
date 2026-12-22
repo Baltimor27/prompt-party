@@ -7,11 +7,11 @@
 ```mermaid
 flowchart TB
     accTitle: Архитектура НГ игры
-    accDescr: Браузер ведущего работает с локальным Node.js, Whisper, захватом звука Mac, каталогом изображений, облачными моделями Codex и, по выбору ведущего, моделями подготовки и изображения OpenRouter.
+    accDescr: Браузер ведущего работает с локальным Node.js, Whisper, захватом звука Mac, каталогом изображений, облачными моделями Codex и, по выбору ведущего, моделями подготовки, изображения и судейства OpenRouter.
     HOST["Ведущий и игрок"] --> UI
     subgraph MAC["Mac ведущего"]
         subgraph BROWSER["Браузер · localhost:4173"]
-            UI["Панель ведущего<br/>HTML, CSS и app.js"]
+            UI["Панель ведущего<br/>HTML, CSS, app.js, library-cards.mjs"]
             MIC["Выбранный браузером микрофон<br/>getUserMedia и MediaRecorder"]
             IDB[("IndexedDB · new-year-game<br/>Карточки, настройки, ходы и очки")]
             MIC -->|"Аудио Blob"| UI
@@ -28,7 +28,7 @@ flowchart TB
         CLI["Codex CLI<br/>Вход через ChatGPT"]
         CACHE[("generated_images<br/>Файлы ImageGen")]
         JPEG[("history/<br/>Пары JPEG")]
-        STATIC[("assets/<br/>Оригиналы и демо")]
+        STATIC[("assets/<br/>125 оригиналов и демо")]
         SETTINGS[(".local-settings.json<br/>Модели и токен OpenRouter")]
         UI <-->|"Локальный HTTP<br/>Страница, API и картинки"| HTTP
         HTTP <-->|"Описание, промпт,<br/>изображения и оценки"| SERVICES
@@ -40,7 +40,7 @@ flowchart TB
         CLI -->|"Сохраняет результат"| CACHE
         CACHE -->|"Проверка пути и конвертация в JPEG"| SERVICES
         HTTP <-->|"Запись пары и чтение по URL"| JPEG
-        STATIC -->|"Стартовые JPEG"| HTTP
+        STATIC -->|"JPEG каталога и демо"| HTTP
         HTTP <-->|"Чтение при запуске и запись из настроек"| SETTINGS
     end
     subgraph CLOUD["Облако OpenAI"]
@@ -63,7 +63,7 @@ flowchart TB
     classDef model fill:#eaf1ff,stroke:#5676ad,color:#1b3058
     classDef storage fill:#fcf1d8,stroke:#b28c48,color:#3d2c10
     class UI,HTTP,SERVICES,AUDIO,SWIFT,CLI,WHISPER local
-    class WORDS,DEFAULT,IMAGE,ORPREP,ORIMAGE model
+    class WORDS,DEFAULT,IMAGE,ORPREP,ORIMAGE,ORJUDGE model
     class IDB,CACHE,JPEG,STATIC,SETTINGS storage
 ```
 
@@ -76,15 +76,19 @@ sequenceDiagram
     participant S as server.mjs
     participant L as local-services.mjs
     participant M as Помощник macOS
-    B->>S: GET /, /styles.css, /app.js
+    B->>S: GET /, /styles.css, /app.js, /library-cards.mjs
     par Состояние турнира
         B->>D: Читает запись game/current
         D-->>B: Настройки, карточки и ранее сохранённый ход
+        B->>B: Обновляет встроенный каталог с учётом seededLibraryIds и удалённых фильмовых карточек
+        opt Обновился каталог
+            B->>D: Сохраняет обновлённые карточки и seededLibraryIds
+        end
     and Доступность движков
         B->>S: GET /api/status
         S->>L: codex login status, модель Whisper, наличие CLI и FFmpeg
         L-->>S: Статус Codex и аудиодвижка
-        S-->>B: {codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation}
+        S-->>B: {codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}
     end
     opt Открытие настроек или обновление списка приложений
         B->>S: GET /api/application-audio/apps
@@ -93,8 +97,8 @@ sequenceDiagram
         S-->>B: {applications}
         B->>D: Сохраняет участников, длительность, источник и штраф
     end
-    opt Ведущий сменил модель подготовки, генератор, модель или токен
-        B->>S: POST /api/image-generator {provider?, model?, prepareProvider?, apiKey?, removeKey?}
+    opt Ведущий сменил подготовку, генератор, модель, судью или токен
+        B->>S: POST /api/image-generator {provider?, model?, prepareProvider?, judgeProvider?, apiKey?, removeKey?}
         S->>S: Пишет .local-settings.json с правами 600
         S-->>B: Модели без токена: hasKey, keySource, keyHint
         B->>S: GET /api/status
@@ -246,8 +250,9 @@ sequenceDiagram
 
 | Метод и путь | Вход | Результат и побочный эффект |
 | --- | --- | --- |
-| `GET /`, `GET /styles.css`, `GET /app.js` | Без параметров | HTML, CSS и JS из фиксированного списка сервера. |
+| `GET /`, `GET /styles.css`, `GET /app.js`, `GET /library-cards.mjs` | Без параметров | HTML, CSS, JS и модуль встроенной колоды из фиксированного списка сервера. |
 | `GET /assets/{имя}.jpg` | Только `original`, `demo`, `penguin`, `snowman`, `rocket` и `raccoon` | Предустановленный JPEG из `assets/`. Браузер загружает оригиналы для показа и при подготовке вложений судье. |
+| `GET /assets/library/{id}.jpg` | `id` из `library-cards.mjs`, в диапазоне `ny-001`–`ny-120` | JPEG оригинала из встроенной колоды. Список разрешённых файлов сервер строит из того же каталога, который использует браузер. |
 | `GET /api/status` | Без параметров | `{codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `model` здесь обозначает Whisper, а `speech` означает наличие файла модели, `whisper-cli` и FFmpeg. `imageGenerator`, `preparation` и `judge` описаны в строке `GET /api/image-generator`. Лимит генерации соответствует выбранному генератору. |
 | `GET /api/image-generator` | Без параметров | `{imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `imageGenerator` — `{provider, model, label, openRouterModel, hasKey, keyHint, keySource}`. `model` заполнен только для OpenRouter, `label` — короткое имя для интерфейса, `keyHint` — последние четыре знака токена, `keySource` — `settings`, `env` или `null`. Сам токен не возвращается, а поля токена в `imageGenerator` относятся и к подготовке. `openRouterModels` — `[{id, label}]`. `preparation` — `{provider, model, label, shortLabel}`: `codex` с `gpt-6-luna` или `openrouter` с `deepseek/deepseek-v4.1-flash-1017`, полное имя для статуса и короткое для шапки. `judge` — `{provider, mode, openRouterModel, label, shortLabel}`: `provider` — выбор ведущего `auto`, `codex` или `openrouter`, `mode` — фактический режим (`auto` без токена OpenRouter даёт `codex`), `openRouterModel` — `openai/gpt-6.1-terra`. |
 | `POST /api/image-generator` | `{provider?, model?, prepareProvider?, judgeProvider?, apiKey?, removeKey?}`. `provider` — генератор картинки, `prepareProvider` — подготовка, оба `codex` или `openrouter`. `judgeProvider` — судья: `auto`, `codex` или `openrouter`. `model` — id из списка, `apiKey` — токен без пробелов от 8 до 512 знаков. Пустой или отсутствующий `apiKey` оставляет прежний токен, `removeKey: true` удаляет сохранённый | Обновляет только переданные поля, пишет `.local-settings.json` и возвращает тот же ответ, что `GET`. Во время генерации отвечает `409`. Путь остался от первой версии с одним генератором, через него меняются все модели. |
@@ -436,10 +441,12 @@ Codex CLI запускается через `codex exec` с авторизаци
 
 | Где | Что находится |
 | --- | --- |
-| IndexedDB `new-year-game`, объект `game`, ключ `current` | Карточки в порядке библиотеки с флагом `active: false` у выключенных, пользовательские картинки, список выданных карточек, участники, источник звука, настройки штрафов, текущий ход и `attempts`. Хранилище привязано к профилю браузера, схеме, имени хоста и порту. Режим выдачи `dealOrder` (`random` или `library`; у старых данных поля нет, выдача случайная). Число раундов `roundLimit` (целое 1–20 или `null` — без ограничения) и время досрочного завершения `finishedAt` (ISO-строка или `null`); у старых данных и копий полей нет, `restoreSavedGame()` ставит `null`. Сыгранные раунды считаются по наименьшему числу попыток в `attempts` среди текущих участников. Звуки `sounds` (`false` выключает) и громкость `soundVolume` 0–100; у старых данных полей нет, звук включён с громкостью 70. Сброс турнира очищает ходы, выдачу и `finishedAt`, сохраняя библиотеку и `roundLimit`. |
+| IndexedDB `new-year-game`, объект `game`, ключ `current` | Карточки в порядке библиотеки с флагом `active: false` у выключенных, пользовательские картинки, `seededLibraryIds` (включая ранее удалённые карточки), список выданных карточек, участники, источник звука, настройки штрафов, текущий ход и `attempts`. Текст и промпт хранятся в текущем ходе, завершённые попытки содержат оценки, метаданные и ссылки на JPEG. Хранилище привязано к профилю браузера, схеме, имени хоста и порту. Режим выдачи `dealOrder` (`random` или `library`; у старых данных поля нет, выдача случайная). Число раундов `roundLimit` (целое 1–20 или `null` — без ограничения) и время досрочного завершения `finishedAt` (ISO-строка или `null`); у старых данных и копий полей нет, `restoreSavedGame()` ставит `null`. Сыгранные раунды считаются по наименьшему числу попыток в `attempts` среди текущих участников. Звуки `sounds` (`false` выключает) и громкость `soundVolume` 0–100; у старых данных полей нет, звук включён с громкостью 70. Сброс турнира очищает ходы, выдачу и `finishedAt`, сохраняя библиотеку и `roundLimit`. |
 | Файл резервной копии `ng-igra-backup-*.json` | Скачивается из настроек: `{format: "ng-game-backup", version: 1, app, savedAt, state}`, где `state` — то же значение, что в IndexedDB, с картинками карточек в виде data URL. Восстановление проверяет `format`, `version` (более новая версия отклоняется) и структуру карточек, участников и ходов, затем после подтверждения заменяет состояние через `restoreSavedGame()`. Версия поднимается только при несовместимом изменении `state`. Файлы `history/` и `.local-settings.json` в копию не входят. |
+| Внешний архив турнира | Сохранённый JSON и копия `history/` с исходными именами файлов и каталогов. Автономная HTML-галерея может показывать результаты и пары изображений по относительным ссылкам. Такой архив лежит вне Git и может открываться без сервера. |
 | Экспорт итогов `ng-igra-itogi-*.png` и `.csv` | Строятся в браузере из `tournamentStandings()`: PNG рисуется на canvas, CSV — UTF-8 с BOM и разделителем `;`. На сервере не сохраняются. |
-| `assets/` | Пять стартовых оригиналов и одна картинка для демо. |
+| `assets/` | Пять базовых оригиналов, 120 оригиналов в `assets/library/` и картинка результата демо. |
+| `library-cards.mjs` | Идентификаторы, названия и запретные слова 120 карточек. Браузер хранит в `seededLibraryIds` уже добавленные встроенные карточки. При обновлении новые карточки добавляются в конец библиотеки, а ранее удалённые остаются удалёнными. Сохранённые порядок, пользовательское редактирование и состояние активности карточек сохраняются. Фильмовые карточки `ny-121`–`ny-140` удалены из каталога, JPEG и промптов. При загрузке сохранения или восстановлении копии удаляются соответствующие ID и ссылки на их JPEG. Незачтённый текущий ход с такой карточкой сбрасывается. Оценённый ход использует архивный оригинал, если он сохранён. История и начисленные очки остаются. |
 | `history/{roundId}-{digest}/` | `original.jpg` и `result.jpg`. Digest вычисляется из SHA‑256 обеих картинок. Пара записывается во временную папку и переносится переименованием. В истории браузера хранится URL. Сброс турнира не удаляет файлы. |
 | `$CODEX_HOME/generated_images/` или `~/.codex/generated_images/` | Сохранённые Codex оригиналы генерации до нормализации и архивирования. |
 | Системная папка временных файлов | `ng-game-*` для Codex, изображений и Whisper. `ng-game-app-audio-*` для записей Swift. Обработка и очистка принадлежат серверу. |

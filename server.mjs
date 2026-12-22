@@ -8,6 +8,7 @@ import {
   localServices, openRouterImageTimeoutMs, openRouterJudgeTimeoutMs, openRouterModels, openRouterPrepareTimeoutMs, preparationModels,
 } from './local-services.mjs';
 import { applicationAudio } from './application-audio.mjs';
+import { libraryCards } from './library-cards.mjs';
 
 try {
   process.loadEnvFile(fileURLToPath(new URL('.env', import.meta.url)));
@@ -37,12 +38,14 @@ const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/library-cards.mjs', ['library-cards.mjs', 'text/javascript; charset=utf-8']],
   ['/assets/original.jpg', ['assets/original.jpg', 'image/jpeg']],
   ['/assets/demo.jpg', ['assets/demo.jpg', 'image/jpeg']],
   ['/assets/penguin.jpg', ['assets/penguin.jpg', 'image/jpeg']],
   ['/assets/snowman.jpg', ['assets/snowman.jpg', 'image/jpeg']],
   ['/assets/rocket.jpg', ['assets/rocket.jpg', 'image/jpeg']],
   ['/assets/raccoon.jpg', ['assets/raccoon.jpg', 'image/jpeg']],
+  ...libraryCards.map(({ target }) => [target, [target.slice(1), 'image/jpeg']]),
 ]);
 const audioFormats = new Set(['audio/webm', 'video/webm', 'audio/mp4', 'video/mp4', 'audio/ogg', 'audio/wav', 'audio/mpeg']);
 
