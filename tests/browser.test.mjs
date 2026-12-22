@@ -62,6 +62,7 @@ async function game(t, options = {}) {
       calls.push({ api, body, size: req.postDataBuffer()?.length, language: req.headers()['x-game-language'] });
       switch (api) {
         case 'status': return reply(status());
+        case 'check-openrouter': return reply({ reachable: true });
         case 'application-audio/apps': return reply({ applications: [{ id: 'test.app', name: 'Толк' }] });
         case 'application-audio/start': return reply({ id: 'recording' });
         case 'application-audio/finish': return reply({ transcript: 'The ice is melting' });
@@ -515,4 +516,27 @@ test('real HTTP roundtrip from Chrome through the game server, without Codex or 
     assert.equal(response.status(), 200);
     assert.equal(response.headers()['content-type'], 'image/jpeg');
   }
+});
+
+test('diagnostics follow unsaved settings and never post the key or activate a model', async t => {
+  const { page: p, calls } = await game(t);
+  await p.click('#settings');
+  await p.click('#check-local');
+  await p.waitForSelector('#engine-status:has-text("ChatGPT")');
+  assert.equal(calls('check-openrouter').length, 0);
+  for (const id of ['prepare', 'image', 'judge']) await p.selectOption('#' + id + '-provider', 'openrouter');
+  assert.doesNotMatch(await p.textContent('#engine-status'), /ChatGPT/);
+  const draft = 'synthetic-unsaved-key';
+  await p.fill('#openrouter-key', draft);
+  await p.click('#check-local');
+  await p.waitForSelector('#engine-status:has-text("Соединение с OpenRouter установлено")');
+  assert.match(await p.textContent('#engine-status'), /не сохранён/);
+  assert.equal(await p.inputValue('#openrouter-key'), draft);
+  assert.deepEqual(calls('check-openrouter')[0].body, {});
+  assert.equal(calls('image-generator').length, 0);
+  assert.equal(calls('generate').length, 0);
+  await saveSettings(p);
+  await p.click('#settings');
+  assert.match(await p.textContent('#engine-status'), /токен найден/);
+  assert.doesNotMatch(await p.textContent('#engine-status'), /ChatGPT|не сохранён/);
 });

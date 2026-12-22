@@ -271,6 +271,34 @@ export function localServices(env = process.env) {
     return reply(messages.unavailable);
   }
 
+  function connectionError(error) {
+    const code = error.cause?.code || error.code || '';
+    if (/CERT|ISSUER|SELF_SIGNED|UNABLE_TO_VERIFY_LEAF_SIGNATURE/.test(code)) {
+      return new HttpError(502, 'Не удалось проверить сертификат OpenRouter. Проверьте доверенные сертификаты Node.js.');
+    }
+    if (['EAI_AGAIN', 'ENOTFOUND'].includes(code)) {
+      return new HttpError(502, 'Не удалось найти адрес OpenRouter. Проверьте DNS.');
+    }
+    return new HttpError(502, 'OpenRouter недоступен. Проверьте подключение к интернету и повторите шаг.');
+  }
+
+  // Explicit connectivity check only. Never include a key or any player data.
+  async function checkOpenRouter(signal) {
+    const deadline = AbortSignal.timeout(8000);
+    let response;
+    try {
+      response = await fetch(openRouterBase + '/models', { signal: AbortSignal.any([signal, deadline]) });
+      await response.body?.cancel();
+    } catch (error) {
+      if (deadline.aborted) throw new HttpError(504, 'OpenRouter не ответил за 8 секунд.');
+      throw connectionError(error);
+    }
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+      throw new HttpError(502, 'Каталог моделей OpenRouter недоступен.');
+    }
+    return { reachable: true };
+  }
+
   // Общий запрос к OpenRouter. Возвращает тело успешного ответа, иначе бросает ошибку с русским текстом без токена.
   async function openRouterRequest(path, apiKey, payload, signal, step) {
     let response;
@@ -283,9 +311,9 @@ export function localServices(env = process.env) {
         signal,
       });
       body = await response.json().catch(() => null);
-    } catch {
+    } catch (error) {
       signal?.throwIfAborted();
-      throw new HttpError(502, 'OpenRouter недоступен. Проверьте подключение к интернету и повторите шаг.');
+      throw connectionError(error);
     }
     signal?.throwIfAborted();
     if (!response.ok) throw openRouterError(response.status, body?.error, step);
@@ -373,5 +401,5 @@ export function localServices(env = process.env) {
     return { answer, model: id, reasoningEffort, cost: typeof body?.usage?.cost === 'number' ? body.usage.cost : null };
   }
 
-  return { status, transcribe, prepare, prepareOpenRouter, generate, generateOpenRouter, judge, judgeOpenRouter };
+  return { status, checkOpenRouter, transcribe, prepare, prepareOpenRouter, generate, generateOpenRouter, judge, judgeOpenRouter };
 }

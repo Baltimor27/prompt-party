@@ -21,6 +21,12 @@ export async function game(t, { withUI = false } = {}) {
   const mock = { calls: [], verdict: { scene: 90, layout: 60, appearance: 40, verdict: 'ok' },
     prepare: { hasDescription: true, prompt: 'picture', violations: [] }, bytes: jpeg };
   const proxy = createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url === '/models') {
+      mock.checks = (mock.checks || 0) + 1;
+      mock.checkAuth = req.headers.authorization;
+      res.writeHead(mock.error || 200, { 'content-type': 'application/json' });
+      return res.end('{"data":[]}');
+    }
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const call = JSON.parse(raw);

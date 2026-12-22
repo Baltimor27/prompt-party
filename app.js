@@ -576,18 +576,38 @@ function renderEngines() {
     : needsOpenRouterKey() ? t('Нужен токен OpenRouter')
       : [prepare.shortLabel, image.label, speech ? 'Whisper ' + t(model) : t('ввод текстом')].join(' · ');
   $('connection').classList.toggle('connected', (codex || !needsCodex()) && !needsOpenRouterKey());
-  $('engine-status').textContent = [
-    !needsCodex() && !codex ? t('Для этих настроек вход через ChatGPT не нужен.')
-      : codex ? t('Вход через ChatGPT активен.') : t('Войдите в Codex через ChatGPT на этом компьютере.'),
-    speech ? 'Whisper ' + t(model) + t(' распознаёт речь локально.') : t('Для записи нужны whisper.cpp, модель Whisper и FFmpeg.'),
-    !speech && engines.whisperReady !== undefined ? tr('Не найдено: {0}.', [
-      !engines.whisperReady && 'whisper-cli', !engines.ffmpegReady && 'FFmpeg', !engines.modelReady && t('модель Whisper'),
-    ].filter(Boolean).join(', ')) : '',
-    t('Промпт и запрещённые слова готовит ') + prepare.label + (prepare.provider === 'openrouter' ? t(' через OpenRouter.') : t(' через Codex.')),
-    image.provider === 'openrouter' ? t('Картинку рисует ') + image.label + t(' через OpenRouter.') : t('Картинку рисует встроенный ImageGen через Codex.'),
-    describeJudging(),
-    openRouterSteps().length || judging().provider === 'auto' ? describeKey(image) : '',
-  ].filter(Boolean).join(' ');
+}
+
+// The header reflects saved settings. Diagnostics must follow the open form,
+// including a provider change that the host has not saved yet.
+function renderDiagnostics(checked = false, reachable = false) {
+  const { codex, speech, model, whisperReady, ffmpegReady, modelReady } = engines;
+  const image = generator();
+  const judge = $('judge-provider').value;
+  const draftKey = $('openrouter-key').value.trim();
+  const hasKey = Boolean(draftKey || image.hasKey);
+  const steps = formOpenRouterSteps();
+  const lines = [];
+  if (reachable && usesRouterInForm()) lines.push(t('Соединение с OpenRouter установлено.'));
+  if (steps.length) {
+    lines.push(!hasKey ? keyNeeded(steps) : draftKey
+      ? t('OpenRouter · токен введён, но не сохранён.')
+      : t('OpenRouter · токен найден.'));
+  }
+  if ($('prepare-provider').value === 'codex' || $('image-provider').value === 'codex' || judge === 'codex' || judge === 'auto') {
+    lines.push(codex ? t('Вход через ChatGPT активен.')
+      : judge === 'auto' && hasKey && steps.length === 2
+        ? t('Нет входа в ChatGPT. Оценку подхватит OpenRouter.')
+        : t('Войдите в Codex через ChatGPT на этом компьютере.'));
+  }
+  const missing = [!whisperReady && 'whisper-cli', !ffmpegReady && 'FFmpeg', !modelReady && t('модель Whisper')].filter(Boolean);
+  lines.push(speech ? tr('Whisper {0} · локальная расшифровка.', t(model))
+    : whisperReady !== undefined && missing.length ? tr('Не найдено: {0}.', missing.join(', '))
+      : t('Для записи нужны whisper.cpp, модель Whisper и FFmpeg.'));
+  if (modelChanges()) lines.push(t('Изменения вступят в силу после сохранения.'));
+  if (steps.length || (judge === 'auto' && hasKey)) lines.push(t('Действительность токена и баланс не проверяются.'));
+  $('engine-status').textContent = lines.join('\n');
+  $('check-local').textContent = checked ? t('Проверено') : t('Проверить');
 }
 
 function stageCaption(name) {
@@ -1217,24 +1237,31 @@ function showGeneratorFields() {
   }));
   $('openrouter-model').value = image.openRouterModel || models[0]?.id || '';
   $('openrouter-key').value = '';
-  renderKeyStatus();
   toggleOpenRouterFields();
 }
 
 function renderKeyStatus() {
   const image = generator();
   $('openrouter-key').placeholder = image.hasKey ? t('Оставьте пустым, чтобы не менять токен') : 'sk-or-…';
-  $('openrouter-key-status').textContent = describeKey(image) + t(' Токен хранится на сервере игры и не передаётся в браузер.');
+  $('openrouter-key-status').textContent = $('openrouter-key').value.trim()
+    ? t('Новый токен ещё не сохранён.') : describeKey(image);
   $('remove-openrouter-key').hidden = image.keySource !== 'settings';
 }
 
 function toggleOpenRouterFields() {
+  renderKeyStatus();
+  renderDiagnostics();
   const judgeProvider = $('judge-provider').value;
   $('openrouter-model-field').hidden = $('image-provider').value !== 'openrouter';
   $('openrouter-key-field').hidden = !formOpenRouterSteps().length && judgeProvider !== 'auto';
   $('judge-provider-hint').textContent = !engines.judge ? t('Сервер игры запущен до появления выбора судьи. Перезапустите его, чтобы включить запасного судью.')
     : judgeProvider === 'auto' && !generator().hasKey && !$('openrouter-key').value.trim() ? t('Без токена OpenRouter запасного судьи нет: при лимите ChatGPT оценка остановится до сброса.')
       : describeJudging({ ...judging(), provider: judgeProvider }, true) + t(' Выбор действует со следующей оценки.');
+}
+
+function usesRouterInForm() {
+  return formOpenRouterSteps().length > 0 ||
+    ($('judge-provider').value === 'auto' && Boolean(generator().hasKey || $('openrouter-key').value.trim()));
 }
 
 function formOpenRouterSteps() {
@@ -1367,19 +1394,24 @@ $('settings-form').addEventListener('submit', async event => {
 $('refresh-audio-apps').addEventListener('click', refreshAudioApps);
 $('check-local').addEventListener('click', async () => {
   $('check-local').disabled = true;
+  $('check-local').textContent = t('Проверяем…');
   $('settings-message').hidden = true;
   try {
     engines = await api('status');
     renderEngines();
-    if ($('openrouter-model').options.length) renderKeyStatus();
-    else showGeneratorFields();
+    if (!$('openrouter-model').options.length) showGeneratorFields();
+    renderKeyStatus();
+    const result = usesRouterInForm() ? await api('check-openrouter', {}) : null;
+    renderDiagnostics(true, result?.reachable);
   } catch (error) {
-    notice(error.message);
+    renderDiagnostics();
+    $('engine-status').textContent = error.message + '\n' + $('engine-status').textContent;
   } finally {
     $('check-local').disabled = false;
   }
 });
 $('image-provider').addEventListener('change', toggleOpenRouterFields);
+$('openrouter-model').addEventListener('change', toggleOpenRouterFields);
 $('prepare-provider').addEventListener('change', toggleOpenRouterFields);
 $('judge-provider').addEventListener('change', toggleOpenRouterFields);
 $('openrouter-key').addEventListener('input', toggleOpenRouterFields);
@@ -1390,7 +1422,7 @@ $('remove-openrouter-key').addEventListener('click', async () => {
   try {
     const saved = await api('image-generator', { removeKey: true });
     await refreshStatus(saved);
-    renderKeyStatus();
+    toggleOpenRouterFields();
     notice(generator().hasKey ? t('Токен удалён из настроек. Игра продолжит брать токен из .env.') : t('Токен OpenRouter удалён.'));
   } catch (error) {
     notice(error.message);

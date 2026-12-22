@@ -133,6 +133,7 @@ dialog::backdrop { background: #090e0cc4; backdrop-filter: blur(4px); }
 #duration { width: 95px; }
 .engine-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; }
 .engine-status h3 { margin-top: 0; }
+#engine-status { display: block; white-space: pre-line; line-height: 1.55; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 1020px) {

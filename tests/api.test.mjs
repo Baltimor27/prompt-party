@@ -182,3 +182,16 @@ test('Flare is recommended by default but a saved FLUX choice wins', async t => 
   assert.equal(mock.calls[1].model, flux);
   assert.equal(mock.calls[1].quality, 'low');
 });
+
+test('connection check is explicit, free of credentials and independent of generation', async t => {
+  const { api, mock } = await game(t);
+  await api('image-generator', router);
+  await api('status');
+  assert.equal(mock.checks, undefined);
+  assert.deepEqual(await api('check-openrouter', {}), { reachable: true });
+  assert.equal(mock.checks, 1);
+  assert.equal(mock.checkAuth, undefined);
+  mock.error = 503;
+  await api('check-openrouter', {}, 502);
+  assert.equal(mock.calls.length, 0);
+});

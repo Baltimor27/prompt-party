@@ -52,3 +52,13 @@ printf '{"imagePath":"%s/demo.jpg","error":""}' "$ROOT" > "$2"`),
   await copyFile(join(output, 'demo.jpg'), join(dir, 'demo.jpg'));
   await assert.rejects(generate(dir), { status: 502 });
 });
+
+test('TLS trust failure is distinguished from a general connection error', async t => {
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('fetch failed', { cause: { code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' } });
+  });
+  const services = localServices({ OPENROUTER_BASE_URL: 'http://127.0.0.1:1' });
+  const { signal } = new AbortController();
+  await assert.rejects(services.checkOpenRouter(signal), /сертификат OpenRouter/);
+  await assert.rejects(services.prepareOpenRouter('test', {}, { apiKey: 'synthetic' }, signal), /сертификат OpenRouter/);
+});

@@ -586,6 +586,10 @@ const actions = new Map([
   ['/api/generate', generate],
   ['/api/generate/cancel', cancelGeneration],
   ['/api/image-generator', updateSettings],
+  ['/api/check-openrouter', async (request, signal) => {
+    await readJson(request);
+    return services.checkOpenRouter(signal);
+  }],
   ['/api/judge', judge],
   ['/api/history-images', archiveRoundImages],
   ['/api/application-audio/start', async (request, signal) => {
