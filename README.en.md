@@ -2,9 +2,11 @@
 
 [Русский](README.md) · **English**
 
-**Describe a picture without saying five forbidden words.** AI draws what it hears. Score up to 100 points for similarity, minus 15 for each distinct forbidden word. By default, saying all five scores zero.
+**Describe a picture in 35 seconds without saying five forbidden words.** AI draws what you describe. The player with the most points across all rounds wins.
 
-[Quick start](#quick-start) · [Model settings](#model-settings) · [Voice](#voice) · [Mac and Windows setup](docs/PLATFORMS.md#setup)
+125 cards in English and Russian · Voice or text · In person or on a call
+
+[Quick start](#quick-start) · [Scoreboard and scoring](#scoreboard-and-scoring) · [Model settings](#model-settings) · [Voice](#voice) · [Mac and Windows setup](docs/PLATFORMS.md#setup)
 
 ![Host dashboard showing the original, the generated image, forbidden words, timer and scores](docs/screenshots/panel-en.jpg)
 
@@ -19,6 +21,24 @@ node --use-bundled-ca server.mjs
 ```
 
 Open [localhost:4173](http://localhost:4173), switch **RU → EN**, and try **Demo round**. No account or microphone is needed for the demo.
+
+## Scoreboard and scoring
+
+Each player takes one turn per round. After a turn, select **Scoreboard** to show the updated standings. The game keeps score automatically.
+
+![Six players after three rounds. Mia leads with 261 points and Alex has 255](docs/screenshots/scoreboard-en.jpg)
+
+**Why did Mia beat Alex?** Alex scored 94% similarity on the first turn but used one forbidden word. That cost 15 points, leaving **79**. Alex finished with 255 points. Mia earned 261 without any penalties.
+
+| Column | How it works |
+| --- | --- |
+| Turn | Up to 100 points for similarity. Scene counts for 60%, layout 25% and appearance 15%. |
+| Forbidden words | Lose 15 points per distinct word per turn. Repeats count once. Scores never drop below zero. By default, saying all five scores zero. |
+| Rank | Total points after penalties. Tied players share a place. Average similarity is shown for comparison. |
+
+Select **Show results** for the podium and awards. Save a **PNG** for the group chat or a **CSV** to review individual turns.
+
+![Final podium and tournament awards](docs/screenshots/finale-en.jpg)
 
 ## Model settings
 

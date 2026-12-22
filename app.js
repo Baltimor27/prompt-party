@@ -378,7 +378,7 @@ function tournamentStandings() {
 }
 
 function turnSummary(turn) {
-  return (Number.isFinite(turn.score) ? turn.score + '%' : '—') + (turn.words ? ' · −' + turn.words + t(' сл.') : '');
+  return (Number.isFinite(turn.score) ? turn.score + '%' : '—') + (turn.words ? ' · −' + turn.words + (getLanguage() === 'en' && turn.words === 1 ? ' word' : t(' сл.')) : '');
 }
 
 function turnDescription(turn) {
@@ -488,7 +488,7 @@ function renderScoreboard(ranking, currentId) {
 
 function renderRanking() {
   const ranking = tournamentStandings();
-  const currentId = state.playerId;
+  const currentId = tournamentProgress().finished ? null : state.playerId;
   $('ranking').replaceChildren(...ranking.map(player => renderRankCard(player, currentId)));
   // Во время анимации перестановки таблицей управляет showScoreboardMove().
   if (!scoreboardHold) renderScoreboard(ranking, currentId);
@@ -2557,7 +2557,7 @@ function markScoredRow(playerId) {
 function showScoreboardMove(before, playerId) {
   clearTimeout(moveTimer);
   const after = tournamentStandings();
-  const currentId = state.playerId;
+  const currentId = tournamentProgress().finished ? null : state.playerId;
   const motion = !reducedMotion() && Array.isArray(before);
   $('scoreboard-table').classList.add('is-moving');
   scoreboardHold = motion;

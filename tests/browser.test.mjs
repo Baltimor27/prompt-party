@@ -235,6 +235,7 @@ test('retry judgement only, persist results, correct transcript, count all taboo
   assert.equal(await p.locator('.history-pictures img').count(), 4);
   await p.click('#close-history');
   await p.click('#open-scoreboard');
+  assert.equal(await p.locator('#scoreboard-table .current-tag').count(), 0);
   const csv = await download(p, '#scoreboard-dialog [data-export=csv]');
   assert.match(csv.toString(), /1;Иван;75;90;1;75/);
   const png = await download(p, '#scoreboard-dialog [data-export=png]');
