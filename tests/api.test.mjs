@@ -162,3 +162,23 @@ test('English cards accept irregular and alternative plurals only when quoted', 
     assert.deepEqual((await prepare('A snowy landscape')).violations, []);
   }
 });
+
+test('Flare is recommended by default but a saved FLUX choice wins', async t => {
+  const { api, mock } = await game(t);
+  const initial = await api('status');
+  assert.equal(initial.imageGenerator.provider, 'codex');
+  assert.equal(initial.imageGenerator.openRouterModel, model);
+  assert.equal(initial.openRouterModels[0].id, model);
+  assert.deepEqual(initial.openRouterModels.filter(m => m.recommended).map(m => m.id), [model]);
+  await api('image-generator', router);
+  await api('generate', { prompt: 'cat' });
+  assert.equal(mock.calls[0].model, model);
+  assert.equal(mock.calls[0].quality, 'medium');
+  const flux = 'black-forest-labs/flux-3-1-image';
+  await api('image-generator', { model: flux });
+  await api('image-generator', { provider: 'codex' });
+  assert.equal((await api('image-generator', { provider: 'openrouter' })).imageGenerator.model, flux);
+  await api('generate', { prompt: 'cat' });
+  assert.equal(mock.calls[1].model, flux);
+  assert.equal(mock.calls[1].quality, 'low');
+});

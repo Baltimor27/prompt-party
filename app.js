@@ -1211,7 +1211,10 @@ function showGeneratorFields() {
   $('judge-provider').disabled = !engines.judge;
   $('image-provider').value = image.provider;
   $('image-provider').querySelector('option[value="openrouter"]').disabled = !models.length;
-  $('openrouter-model').replaceChildren(...models.map(entry => new Option(entry.label + ' · ' + entry.id, entry.id)));
+  $('openrouter-model').replaceChildren(...models.map(entry => {
+    const label = entry.recommended ? '★ ' + entry.label + ' · ' + t('оптимально для турнира') : entry.label + ' · ' + entry.id;
+    return new Option(label, entry.id);
+  }));
   $('openrouter-model').value = image.openRouterModel || models[0]?.id || '';
   $('openrouter-key').value = '';
   renderKeyStatus();

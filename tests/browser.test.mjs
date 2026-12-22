@@ -492,7 +492,8 @@ test('real HTTP roundtrip from Chrome through the game server, without Codex or 
   await p.fill('#names', 'Ada');
   await p.selectOption('#deal-order', 'library');
   for (const id of ['prepare', 'image', 'judge']) await p.selectOption('#' + id + '-provider', 'openrouter');
-  await p.selectOption('#openrouter-model', model);
+  assert.equal(await p.inputValue('#openrouter-model'), model);
+  assert.match(await p.textContent('#openrouter-model option:checked'), /★ GPT Image 2.6 Flare · оптимально для турнира/);
   await p.fill('#openrouter-key', key);
   await saveSettings(p);
   await submit(p, 'Кот сидит у ёлочки.');

@@ -86,6 +86,7 @@ export const translations = {
   "Подготовка промпта и проверка слов": "Prompt and word check",
   "Генерация картинки": "Image generation",
   "Codex · встроенный ImageGen": "Codex · built-in ImageGen",
+  "оптимально для турнира": "best for live play",
   "Модель OpenRouter": "OpenRouter model",
   "Оценка картинок": "Image scoring",
   "Codex, при лимите или сбое — OpenRouter · GPT-6.1 Terra": "Codex with OpenRouter backup · GPT-6.1 Terra",

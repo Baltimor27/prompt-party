@@ -59,7 +59,7 @@ flowchart TB
     CLI <-->|"Промпт или пара JPEG"| DEFAULT
     subgraph OPENROUTER["Облако OpenRouter · по выбору ведущего"]
         ORPREP["DeepSeek V4.1 Flash<br/>Промпт и проверка слов"]
-        ORIMAGE["Модель изображения<br/>FLUX 3.1 по умолчанию"]
+        ORIMAGE["Модель изображения<br/>GPT Image 2.6 Flare по умолчанию"]
         ORJUDGE["GPT-6.1 Terra<br/>Судья и запасной судья"]
     end
     SERVICES <-->|"Текст и список запретов, JSON"| ORPREP
@@ -286,7 +286,7 @@ sequenceDiagram
 | Промпт и первичная проверка слов, по выбору | **DeepSeek V4.1 Flash** (`deepseek/deepseek-v4.1-flash-1017`) через Chat Completions OpenRouter, без рассуждения | Ведущий выбирает ветку в «Настройках». Модель задаёт `preparationModels.openrouter`, провайдера выбирает OpenRouter по задержке. По замеру 0,5–2,3 секунды против 16 секунд у Codex. |
 | Запуск ImageGen и возврат файла, генератор Codex | Модель по умолчанию **Codex CLI** | Игра не передаёт `-m` и использует `--ignore-user-config`. Проверенный локальный каталог версии Codex CLI 0.163.0 показывал `gpt-6.1-terra` и `low` по умолчанию. Значение зависит от установленного клиента и аккаунта. |
 | Отрисовка, генератор Codex | Встроенный **ImageGen · `gpt-image-2`** | Выбор по умолчанию. Модель изображения указана в документации Codex. Игра просит одну горизонтальную картинку 3:2. Размер, качество и приоритет отдельными параметрами не передаются. [Документация ImageGen](https://learn.chatgpt.com/docs/image-generation) |
-| Отрисовка, генератор OpenRouter | Модель из списка ниже, по умолчанию **FLUX 3.1** (`black-forest-labs/flux-3-1-image`) | Генератор, модель и токен выбирает ведущий в «Настройках». Запрос уходит напрямую из сервера игры, без Codex. |
+| Отрисовка, генератор OpenRouter | Модель из списка ниже, по умолчанию **GPT Image 2.6 Flare** (`openai/gpt-image-2.6-flare`) | Генератор, модель и токен выбирает ведущий в «Настройках». Запрос уходит напрямую из сервера игры, без Codex. |
 | Сходство и резервная проверка слов, Codex | Модель по умолчанию **Codex CLI**, с двумя приложенными JPEG. В Codex CLI 0.163.0 это `gpt-6.1-terra` с `low` | Выбор модели в коде не закреплён. Когда CLI печатает модель и уровень рассуждения, сервер передаёт их в оценку и браузер показывает их в истории. |
 | Сходство и резервная проверка слов, OpenRouter | **GPT-6.1 Terra** (`openai/gpt-6.1-terra`), `reasoning.effort: "low"`, через Chat Completions OpenRouter | `judgeModels.openrouter` в `local-services.mjs`. Ведущий выбирает в «Настройках → Оценка картинок»: `auto` (по умолчанию) — Codex, а при его сбое OpenRouter; `codex` или `openrouter` — только один судья. Та же модель, что у Codex по умолчанию, поэтому оценки близки. |
 | Демо | Предустановленные JPEG и оценка | Вызовы Codex, Whisper, ImageGen и OpenRouter во время демо не выполняются. |
@@ -317,9 +317,9 @@ Codex CLI запускается через `codex exec` с авторизаци
 
 | Модель | Выход по каталогу | Параметры игры |
 | --- | --- | --- |
-| `black-forest-labs/flux-3-1-image` · FLUX 3.1, по умолчанию | Только изображение | `resolution: "1K"`, `quality: "low"` (быстрый режим, `high` — режим качества и значение OpenRouter по умолчанию), `output_format: "jpeg"` |
+| `black-forest-labs/flux-3-1-image` · FLUX 3.1 | Только изображение | `resolution: "1K"`, `quality: "low"` (быстрый режим, `high` — режим качества и значение OpenRouter по умолчанию), `output_format: "jpeg"` |
 | `microsoft/mai-image-2.7-flash` · MAI-Image 2.7 Flash | Только изображение | Только `aspect_ratio` |
-| `openai/gpt-image-2.6-flare` · GPT Image 2.6 Flare | Только изображение | `quality: "medium"`, `output_format: "jpeg"` |
+| `openai/gpt-image-2.6-flare` · GPT Image 2.6 Flare, по умолчанию | Только изображение | `quality: "medium"`, `output_format: "jpeg"` |
 | `google/gemini-nano-banana-2.1` · Nano Banana 2.1 | Изображение и текст | `resolution: "1K"` |
 | `openai/gpt-image-2` · GPT Image 2 | Только изображение | `quality: "auto"` как у ImageGen без явного качества, `output_format: "jpeg"` |
 

@@ -337,7 +337,7 @@ function settingsStatus() {
   return {
     imageGenerator: imageGenerator(),
     imageGenerationTimeoutMs: localSettings.imageProvider === 'openrouter' ? openRouterImageTimeoutMs : codexImageTimeoutMs,
-    openRouterModels: openRouterModels.map(({ id, label }) => ({ id, label })),
+    openRouterModels: openRouterModels.map(({ id, label }) => ({ id, label, recommended: id === defaultOpenRouterModel })),
     preparation: preparation(),
     judge: judging(),
   };

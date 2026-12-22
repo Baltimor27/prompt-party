@@ -24,13 +24,13 @@ export const codexJudgeTimeoutMs = 135_000;
 // В режиме auto Codex ждут меньше: обычная оценка занимает 16–25 секунд, а после тайм-аута ещё нужен запасной судья.
 export const codexJudgeFallbackTimeoutMs = 75_000;
 export const openRouterJudgeTimeoutMs = 60_000;
-export const defaultOpenRouterModel = 'black-forest-labs/flux-3-1-image';
+export const defaultOpenRouterModel = 'openai/gpt-image-2.6-flare';
 // Images API OpenRouter: параметры, которые не поддерживает модель, дают ответ 400.
 // Поэтому у каждой модели указаны только параметры из её каталога /api/v1/images/models.
 export const openRouterModels = [
-  { id: defaultOpenRouterModel, label: 'FLUX 3.1', options: { resolution: '1K', quality: 'low', output_format: 'jpeg' } },
+  { id: defaultOpenRouterModel, label: 'GPT Image 2.6 Flare', options: { quality: 'medium', output_format: 'jpeg' } },
+  { id: 'black-forest-labs/flux-3-1-image', label: 'FLUX 3.1', options: { resolution: '1K', quality: 'low', output_format: 'jpeg' } },
   { id: 'microsoft/mai-image-2.7-flash', label: 'MAI-Image 2.7 Flash', options: {} },
-  { id: 'openai/gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', options: { quality: 'medium', output_format: 'jpeg' } },
   { id: 'google/gemini-nano-banana-2.1', label: 'Nano Banana 2.1', options: { resolution: '1K' } },
   { id: 'openai/gpt-image-2', label: 'GPT Image 2', options: { quality: 'auto', output_format: 'jpeg' } },
 ];
