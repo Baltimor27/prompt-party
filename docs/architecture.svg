@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1050" viewBox="0 0 1560 1050" role="img" aria-labelledby="title description">
-<title id="title">Архитектура НГ игры</title>
+<title id="title">Архитектура Prompt Party</title>
 <desc id="description">Браузер ведущего, локальный сервер, хранилища и распознавание звука. Отдельные ветки подготовки, генерации и оценки через Codex и OpenRouter.</desc>
 <defs>
 <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#75877e"/></marker>
@@ -7,7 +7,7 @@
 text{font-family:Arial,sans-serif;fill:#21352b}.headline{font-size:34px;font-weight:700}.sub{font-size:17px;fill:#62736b}.group{font-size:16px;font-weight:700;letter-spacing:1px;fill:#486251}.heading{font-size:21px;font-weight:700}.body{font-size:16px}.small{font-size:14px;fill:#53665c}.stage{font-size:15px;fill:#4e6d9c;font-weight:700}.cloudheading{font-size:21px;font-weight:700;fill:#243c64}.arrow{fill:none;stroke:#75877e;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.labelbg{fill:#f4f7f5}
 </style></defs>
 <rect width="1560" height="1050" fill="#fafbf9"/>
-<text x="38" y="51" class="headline" text-anchor="start">Архитектура «НГ игры»</text>
+<text x="38" y="51" class="headline" text-anchor="start">Архитектура Prompt Party</text>
 <text x="38" y="80" class="sub" text-anchor="start">Локальный турнир · выбор источника звука и моделей · сохранение оценок и JPEG</text>
 <rect x="30" y="104" width="1500" height="508" rx="18" fill="#f1f5f2" stroke="#c9d6cd" stroke-width="1.5"/>
 <text x="60" y="133" class="group" text-anchor="start">MAC ВЕДУЩЕГО</text>
@@ -55,11 +55,11 @@ text{font-family:Arial,sans-serif;fill:#21352b}.headline{font-size:34px;font-wei
 <text x="600" y="560" class="small" text-anchor="start">История турнира в браузере сбрасывается.</text>
 <text x="1120" y="398" class="heading" text-anchor="start">Аудио и распознавание</text>
 <text x="1120" y="430" class="body" text-anchor="start">Микрофон · getUserMedia / MediaRecorder</text>
-<text x="1120" y="456" class="body" text-anchor="start">Zoom, Толк и другие · NGGameAudio.app</text>
-<text x="1120" y="482" class="body" text-anchor="start">Core Audio / Swift · WAV выбранной программы</text>
+<text x="1120" y="456" class="body" text-anchor="start">Звук приложения · Толк и другие</text>
+<text x="1120" y="482" class="body" text-anchor="start">Core Audio / WASAPI · WAV</text>
 <text x="1120" y="508" class="body" text-anchor="start">FFmpeg · mono PCM 16 кГц</text>
-<text x="1120" y="534" class="body" text-anchor="start">Whisper Large v3 / Medium q5_0 · ru</text>
-<text x="1120" y="560" class="small" text-anchor="start">Расшифровка выполняется на Mac.</text>
+<text x="1120" y="534" class="body" text-anchor="start">Whisper Large v3 / Medium q5_0 · ru / en</text>
+<text x="1120" y="560" class="small" text-anchor="start">Расшифровка выполняется локально.</text>
 <path d="M 1500 232 H 1516 V 650 H 260" class="arrow"/>
 <path d="M 260 650 V 714" class="arrow" marker-end="url(#arrow)"/>
 <path d="M 780 650 V 714" class="arrow" marker-end="url(#arrow)"/>

@@ -423,6 +423,11 @@ test('storage failure keeps the tournament in memory and rejects a destructive r
   await p.waitForSelector('#settings-message');
   assert.match(await p.textContent('#settings-message'), /не изменён/);
   await p.click('#close-settings');
+  await p.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  assert.match(await p.textContent('#round-error'), /Сохраните резервную копию/);
   assert.equal((await backup(p)).state.attempts[0].points, 90);
 });
 
@@ -458,4 +463,40 @@ test('unsupported application capture does not block text turns', async t => {
   await saveSettings(p);
   await submit(p);
   await result(p, 90);
+});
+
+test('real HTTP roundtrip from Chrome through the game server, without Codex or FFmpeg', async t => {
+  const { game: startGame, key } = await import('./http-fixture.mjs');
+  const { url, mock } = await startGame(t, { withUI: true });
+  const p = await browser.newPage({ reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(7000);
+  await p.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+  await p.goto(url);
+  await p.click('#settings');
+  await p.fill('#names', 'Ada');
+  await p.selectOption('#deal-order', 'library');
+  for (const id of ['prepare', 'image', 'judge']) await p.selectOption('#' + id + '-provider', 'openrouter');
+  await p.selectOption('#openrouter-model', model);
+  await p.fill('#openrouter-key', key);
+  await saveSettings(p);
+  await submit(p, 'Кот сидит у ёлочки.');
+  await result(p, 45);
+  assert.equal(mock.calls.length, 3);
+  assert.equal(mock.calls[1].model, model);
+  assert.equal(mock.calls[2].messages[0].content.length, 3);
+  await p.reload();
+  await p.waitForSelector('#game');
+  const saved = await backup(p);
+  assert.equal(saved.state.attempts.length, 1);
+  const [attempt] = saved.state.attempts;
+  assert.equal(attempt.points, 45);
+  assert.deepEqual(attempt.violations, ['кот', 'ёлка']);
+  assert.ok(!JSON.stringify(saved).includes(key));
+  for (const path of Object.values(attempt.pictures)) {
+    assert.match(path, /^\/history\//);
+    const response = await p.request.get(url + path);
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()['content-type'], 'image/jpeg');
+  }
 });

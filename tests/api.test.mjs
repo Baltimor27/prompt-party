@@ -1,90 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
-import { mkdtemp, copyFile, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { game, image, jpeg, key, root } from './http-fixture.mjs';
 
-const root = new URL('../', import.meta.url);
-const jpeg = (await readFile(new URL('assets/demo.jpg', root))).toString('base64');
-const image = 'data:image/jpeg;base64,' + jpeg;
 const pair = { target: image, generated: image };
-const key = 'synthetic-key-123456';
 const router = { provider: 'openrouter', prepareProvider: 'openrouter', judgeProvider: 'openrouter', apiKey: key };
 const model = 'openai/gpt-image-2.6-flare';
-
-async function listen(server) {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return server.address().port;
-}
-
-async function game(t) {
-  const mock = { calls: [], verdict: { scene: 90, layout: 60, appearance: 40, verdict: 'ok' },
-    prepare: { hasDescription: true, prompt: 'picture', violations: [] }, bytes: jpeg };
-  const proxy = createServer(async (req, res) => {
-    let raw = '';
-    for await (const chunk of req) raw += chunk;
-    const call = JSON.parse(raw);
-    mock.calls.push(call);
-    res.setHeader('content-type', 'application/json');
-    if (mock.wait) return mock.wait();
-    if (mock.error) {
-      res.writeHead(mock.error);
-      return res.end(JSON.stringify({ error: { message: key } }));
-    }
-    const answer = call.response_format?.json_schema.name === 'prepare' ? mock.prepare : mock.verdict;
-    res.end(JSON.stringify(req.url === '/images' ? { data: [{ b64_json: mock.bytes }] }
-      : { choices: [{ message: { content: JSON.stringify(answer) } }] }));
-  });
-  const base = 'http://127.0.0.1:' + await listen(proxy);
-  const dir = await mkdtemp(join(tmpdir(), 'party-test-'));
-  let child;
-  t.after(async () => {
-    if (child && child.exitCode === null && !child.signalCode) {
-      const exited = once(child, 'exit');
-      child.kill();
-      await exited;
-    }
-    proxy.close();
-    proxy.closeAllConnections();
-    await rm(dir, { recursive: true, force: true });
-  });
-  for (const name of await readdir(root)) {
-    if (name.endsWith('.mjs')) await copyFile(new URL(name, root), join(dir, name));
-  }
-  const bin = join(dir, 'mock-cli');
-  if (process.platform !== 'win32') {
-    await writeFile(bin, `#!/bin/sh
-if [ "$1" = login ]; then echo "Logged in using ChatGPT"; exit 0; fi
-echo "usage limit. try again at 6:41 PM." >&2
-exit 1
-`, { mode: 0o700 });
-  }
-  const reserve = createServer();
-  const port = await listen(reserve);
-  await new Promise(resolve => reserve.close(resolve));
-  child = spawn(process.execPath, ['server.mjs'], {
-    cwd: dir, env: { HOME: dir, USERPROFILE: dir, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-      PORT: String(port), CODEX_HOME: dir, CODEX_BIN: bin, WHISPER_BIN: join(dir, 'missing'),
-      FFMPEG_BIN: join(dir, 'missing'), OPENROUTER_BASE_URL: base },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(() => { throw Error('server exited'); })]);
-  const url = 'http://127.0.0.1:' + port;
-  async function api(path, body, status = 200) {
-    const res = await fetch(url + '/api/' + path, { signal: AbortSignal.timeout(6000),
-      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-    const data = await res.json();
-    assert.equal(res.status, status, path + ' ' + JSON.stringify(data).slice(0, 130));
-    assert.ok(!JSON.stringify(data).includes(key));
-    return data;
-  }
-  return { api, mock, url };
-}
 
 test('ключ скрыт, не сбрасывается пустым полем и удаляется явно', async t => {
   const { api, mock } = await game(t);
@@ -224,4 +146,19 @@ test('unsupported image and provider errors are reported without exposing secret
   mock.error = 0;
   mock.bytes = jpeg;
   assert.equal((await api('generate', { prompt: 'cat' })).image, image);
+});
+
+test('English cards accept irregular and alternative plurals only when quoted', async t => {
+  const { api, mock } = await game(t);
+  await api('image-generator', router);
+  const words = ['fisherman', 'tomato', 'shelf', 'scarf', 'octopus', 'cactus', 'life'];
+  for (const forms of [
+    ['fishermen', 'tomatoes', 'shelves', 'scarves', 'octopi', 'cacti', 'lives'],
+    ['fishermen', 'tomatoes', 'shelves', 'scarfs', 'octopuses', 'cactuses', 'lives'],
+  ]) {
+    mock.prepare.violations = forms.map((heard, i) => ({ word: words[i], heard }));
+    const prepare = transcript => api('prepare', { language: 'en', words, transcript });
+    assert.deepEqual((await prepare(forms.join(', '))).violations, words);
+    assert.deepEqual((await prepare('A snowy landscape')).violations, []);
+  }
 });

@@ -141,12 +141,13 @@ function orientCitations(words, citations) {
 
 // English uses whole tokens, not the Russian three-letter prefix rule.
 const irregularPlurals = new Map(Object.entries({
+  scarf: 'scarves', fisherman: 'fishermen', tomato: 'tomatoes', shelf: 'shelves',
+  cactus: 'cacti', octopus: 'octopi', life: 'lives', tuxedo: 'tuxedoes',
   child: 'children', man: 'men', woman: 'women', snowman: 'snowmen', mouse: 'mice',
   goose: 'geese', foot: 'feet', tooth: 'teeth', leaf: 'leaves', wolf: 'wolves', knife: 'knives',
 }));
 
-function englishPlural(word) {
-  if (irregularPlurals.has(word)) return irregularPlurals.get(word);
+function regularPlural(word) {
   if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + 'ies';
   return word + (/(?:s|x|z|ch|sh)$/.test(word) ? 'es' : 's');
 }
@@ -155,7 +156,8 @@ function englishForm(word, heard) {
   const parts = phrase(word).split(' ');
   const quote = phrase(heard).split(' ');
   return parts.length === quote.length && parts.every((part, i) =>
-    part === quote[i] || englishPlural(part) === quote[i] || englishPlural(quote[i]) === part);
+    part === quote[i] || irregularPlurals.get(part) === quote[i] || irregularPlurals.get(quote[i]) === part ||
+    regularPlural(part) === quote[i] || regularPlural(quote[i]) === part);
 }
 
 function findViolations(description, words, modelCitations, language) {

@@ -1,5 +1,6 @@
 // Only UI literals. Never look up player names, descriptions or model output here.
 export const translations = {
+  "Изменения есть только в этой вкладке. Сохраните резервную копию перед обновлением страницы.": "Changes exist only in this tab. Save a backup before refreshing.",
   "Prompt Party — панель ведущего": "Prompt Party — Host dashboard",
   "Панель ведущего работает через локальный сервер.": "The host dashboard runs on a local server.",
   "Открыть игру": "Open game",

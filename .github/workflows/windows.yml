@@ -22,4 +22,4 @@ jobs:
           node setup.mjs
           node --test tests/platform.test.mjs
       - name: Check game server and cards
-        run: node --test tests/api.test.mjs tests/library.test.mjs
+        run: node --test tests/api.test.mjs tests/library.test.mjs tests/language.test.mjs tests/backup.test.mjs

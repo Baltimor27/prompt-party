@@ -2741,7 +2741,14 @@ async function claimTournament() {
 }
 
 window.addEventListener('pageshow', event => {
-  if (event.persisted) location.reload();
+  if (!event.persisted) return;
+  // A page returning from BFCache released its lock. Reload saved games to pick up
+  // newer turns, but preserve the only in-memory copy if IndexedDB failed.
+  if (!storageError) return location.reload();
+  db?.close();
+  db = null;
+  storageError = t('Изменения есть только в этой вкладке. Сохраните резервную копию перед обновлением страницы.');
+  renderError();
 });
 
 if (window.location.protocol !== 'file:' && !await claimTournament().catch(() => false)) {

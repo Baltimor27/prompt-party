@@ -1,13 +1,19 @@
-# Архитектура «НГ игры»
+# Архитектура Prompt Party
 
 [Инструкции для работы с проектом](../AGENTS.md) · [Инструкции для ведущего](GUIDE.md) · [Общая схема в SVG](architecture.svg)
 
 ## Компоненты и потоки данных
 
+Панель запускается локально. [Установка и особенности Windows](PLATFORMS.md). У всех этапов можно выбрать OpenRouter, тогда Codex не требуется. Для текстового ввода не нужны FFmpeg и Whisper.
+
+Язык интерфейса хранится в localStorage. Настройка `speechLanguage` в турнире выбирает язык карточек и распознавания. При выдаче `startTurn()` фиксирует `round.language` и список запретов. Старые ходы без языка обрабатываются как `ru`. При `en` используется английская инструкция, для цитат проверяются формы множественного числа и дословное присутствие в тексте. Собственные карточки не переводятся автоматически.
+
+В браузерах с Web Locks только одна вкладка на origin редактирует IndexedDB. Импорт проверяет состояние в `backup.mjs` до подтверждения. Новая копия подменяет активный турнир после завершения транзакции.
+
 ```mermaid
 flowchart TB
-    accTitle: Архитектура НГ игры
-    accDescr: Браузер ведущего работает с локальным Node.js, Whisper, захватом звука Mac, каталогом изображений, облачными моделями Codex и, по выбору ведущего, моделями подготовки, изображения и судейства OpenRouter.
+    accTitle: Архитектура Prompt Party
+    accDescr: Браузер ведущего работает с локальным Node.js, Whisper, захватом звука приложений, каталогом изображений, облачными моделями Codex и, по выбору ведущего, моделями подготовки, изображения и судейства OpenRouter.
     HOST["Ведущий и игрок"] --> UI
     subgraph MAC["Mac ведущего"]
         subgraph BROWSER["Браузер · localhost:4173"]
@@ -23,7 +29,7 @@ flowchart TB
             AUDIO["application-audio.mjs<br/>Сессия захвата звука"]
         end
         APP["Запущенное приложение<br/>Zoom, Толк и другие"] --> SWIFT
-        SWIFT["NGGameAudio.app<br/>Swift, AppKit и Core Audio"]
+        SWIFT["Помощник захвата<br/>Core Audio или WASAPI"]
         WHISPER["FFmpeg + whisper-cli<br/>Whisper Large v3 или Medium"]
         CLI["Codex CLI<br/>Вход через ChatGPT"]
         CACHE[("generated_images<br/>Файлы ImageGen")]
@@ -38,7 +44,7 @@ flowchart TB
         SERVICES <-->|"Аудиофайл и расшифровка"| WHISPER
         SERVICES <-->|"Промпты, JPEG и структурированный ответ"| CLI
         CLI -->|"Сохраняет результат"| CACHE
-        CACHE -->|"Проверка пути и конвертация в JPEG"| SERVICES
+        CACHE -->|"Проверка пути и формата файла"| SERVICES
         HTTP <-->|"Запись пары и чтение по URL"| JPEG
         STATIC -->|"JPEG каталога и демо"| HTTP
         HTTP <-->|"Чтение при запуске и запись из настроек"| SETTINGS
@@ -75,7 +81,7 @@ sequenceDiagram
     participant D as IndexedDB
     participant S as server.mjs
     participant L as local-services.mjs
-    participant M as Помощник macOS
+    participant M as Помощник ОС
     B->>S: GET /, /styles.css, /app.js, /library-cards.mjs
     par Состояние турнира
         B->>D: Читает запись game/current
@@ -88,12 +94,12 @@ sequenceDiagram
         B->>S: GET /api/status
         S->>L: codex login status, модель Whisper, наличие CLI и FFmpeg
         L-->>S: Статус Codex и аудиодвижка
-        S-->>B: {codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}
+        S-->>B: {codex, codexInstalled, speech, model, modelReady, whisperReady, ffmpegReady, applicationAudio, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}
     end
     opt Открытие настроек или обновление списка приложений
         B->>S: GET /api/application-audio/apps
-        S->>M: NGGameAudio list через application-audio.mjs
-        M-->>S: Запущенные приложения AppKit
+        S->>M: Команда list через application-audio.mjs
+        M-->>S: Запущенные приложения
         S-->>B: {applications}
         B->>D: Сохраняет участников, длительность, источник и штраф
     end
@@ -118,7 +124,7 @@ sequenceDiagram
     actor P as Игрок и ведущий
     participant B as Браузер
     participant S as Локальный сервер
-    participant A as Swift и Core Audio
+    participant A as Core Audio или WASAPI
     participant W as FFmpeg и Whisper
     participant C as Codex CLI
     participant I as ImageGen
@@ -137,20 +143,20 @@ sequenceDiagram
         B->>D: Сохраняет ход и выдачу карточки
         P->>B: Описывает картинку до таймера или ручной остановки
         B->>S: POST /api/transcribe с аудио в теле запроса
-        S->>W: Нормализация в mono PCM 16 кГц, распознавание ru
+        S->>W: Нормализация в mono PCM 16 кГц, распознавание ru или en
         W-->>S: Расшифровка
         S-->>B: {transcript}
     else Звук выбранной программы
         B->>S: POST /api/application-audio/start {appID, duration}
-        S->>A: NGGameAudio record, системный per-app захват
+        S->>A: Команда record, захват звука программы
         A-->>S: READY
         S-->>B: {id} записи
         B->>D: Сохраняет ход и выдачу карточки
         P->>B: Говорит из выбранного приложения
-        B->>S: POST /api/application-audio/finish {id}
+        B->>S: POST /api/application-audio/finish {id, language?}
         S->>A: Остановить запись, дождаться закрытия WAV
         A-->>S: Готовый локальный WAV
-        S->>W: Нормализация и распознавание ru
+        S->>W: Нормализация и распознавание ru или en
         W-->>S: Расшифровка
         S-->>B: {transcript}
     else Текст
@@ -158,7 +164,7 @@ sequenceDiagram
         P->>B: Вводит описание в панели, до таймера или досрочно
     end
     B->>D: Сохраняет описание
-    B->>S: POST /api/prepare {transcript, words}
+    B->>S: POST /api/prepare {transcript, words, language?}
     alt Подготовка Codex, по умолчанию
         S->>C: GPT-6 Luna medium, промпт и подтверждаемые цитатами запреты
         C-->>S: {hasDescription, prompt, violations}
@@ -169,21 +175,22 @@ sequenceDiagram
     S->>S: Сверяет цитаты с текстом игрока и формой запрета
     S-->>B: Промпт, найденные слова и метаданные проверки
     B->>D: Сохраняет подготовленные данные
-    B->>S: POST /api/generate {id, prompt}
+    B->>S: POST /api/generate {id, prompt, language?}
     alt Генератор Codex, по умолчанию
         S->>C: Модель CLI по умолчанию, готовый промпт
         C->>I: Один вызов с описанием игрока
         I-->>C: Путь к изображению
         C-->>S: Структурированный ответ {imagePath, error}
-        S->>S: Проверяет путь и конвертирует файл через FFmpeg
+        S->>S: Проверяет путь, размер и формат
     else Генератор OpenRouter
         S->>O: POST /api/v1/images {model, prompt, aspect_ratio 3:2, параметры модели}
         O-->>S: {data: [{b64_json}]}
-        S->>S: Проверяет формат и конвертирует картинку через FFmpeg
+        S->>S: Проверяет формат и размер картинки
     end
-    S-->>B: {image, provider, model} · JPEG data URL и генератор
+    S-->>B: {image, provider, model} · data URL и генератор
+    B->>B: Canvas, JPEG до 1536 пикселей
     B->>D: Сохраняет картинку, imageProvider и imageModel
-    B->>S: POST /api/judge {target, generated, wordReview?}
+    B->>S: POST /api/judge {target, generated, wordReview?, language?}
     alt Судья Codex или режим auto
         S->>C: Два JPEG и критерии оценки
         C-->>S: Баллы по трём критериям и пояснение
@@ -213,8 +220,8 @@ sequenceDiagram
     actor H as Ведущий
     participant B as Браузер
     participant S as Сервер
-    participant C as Codex, запрос OpenRouter или FFmpeg
-    B->>S: POST /api/generate {id, prompt}
+    participant C as Codex или запрос OpenRouter
+    B->>S: POST /api/generate {id, prompt, language?}
     S->>C: Запустить обработку изображения
     alt Ручная остановка
         H->>B: Остановить генерацию
@@ -250,21 +257,21 @@ sequenceDiagram
 
 | Метод и путь | Вход | Результат и побочный эффект |
 | --- | --- | --- |
-| `GET /`, `GET /styles.css`, `GET /app.js`, `GET /library-cards.mjs` | Без параметров | HTML, CSS, JS и модуль встроенной колоды из фиксированного списка сервера. |
+| `GET /`, `GET /styles.css`, `GET /app.js`, `GET /library-cards.mjs` | Без параметров | HTML, CSS, JS и модуль встроенной колоды из фиксированного списка сервера. Также доступны `/i18n.mjs`, `/english-strings.mjs`, `/english-cards.mjs` и `/backup.mjs`. |
 | `GET /assets/{имя}.jpg` | Только `original`, `demo`, `penguin`, `snowman`, `rocket` и `raccoon` | Предустановленный JPEG из `assets/`. Браузер загружает оригиналы для показа и при подготовке вложений судье. |
 | `GET /assets/library/{id}.jpg` | `id` из `library-cards.mjs`, в диапазоне `ny-001`–`ny-120` | JPEG оригинала из встроенной колоды. Список разрешённых файлов сервер строит из того же каталога, который использует браузер. |
-| `GET /api/status` | Без параметров | `{codex, speech, model, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `model` здесь обозначает Whisper, а `speech` означает наличие файла модели, `whisper-cli` и FFmpeg. `imageGenerator`, `preparation` и `judge` описаны в строке `GET /api/image-generator`. Лимит генерации соответствует выбранному генератору. |
+| `GET /api/status` | Без параметров | `{codex, codexInstalled, speech, model, modelReady, whisperReady, ffmpegReady, applicationAudio, imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `model` здесь обозначает Whisper, а `speech` означает наличие файла модели, `whisper-cli` и FFmpeg. `imageGenerator`, `preparation` и `judge` описаны в строке `GET /api/image-generator`. Лимит генерации соответствует выбранному генератору. |
 | `GET /api/image-generator` | Без параметров | `{imageGenerator, imageGenerationTimeoutMs, openRouterModels, preparation, judge}`. `imageGenerator` — `{provider, model, label, openRouterModel, hasKey, keyHint, keySource}`. `model` заполнен только для OpenRouter, `label` — короткое имя для интерфейса, `keyHint` — последние четыре знака токена, `keySource` — `settings`, `env` или `null`. Сам токен не возвращается, а поля токена в `imageGenerator` относятся и к подготовке. `openRouterModels` — `[{id, label}]`. `preparation` — `{provider, model, label, shortLabel}`: `codex` с `gpt-6-luna` или `openrouter` с `deepseek/deepseek-v4.1-flash-1017`, полное имя для статуса и короткое для шапки. `judge` — `{provider, mode, openRouterModel, label, shortLabel}`: `provider` — выбор ведущего `auto`, `codex` или `openrouter`, `mode` — фактический режим (`auto` без токена OpenRouter даёт `codex`), `openRouterModel` — `openai/gpt-6.1-terra`. |
 | `POST /api/image-generator` | `{provider?, model?, prepareProvider?, judgeProvider?, apiKey?, removeKey?}`. `provider` — генератор картинки, `prepareProvider` — подготовка, оба `codex` или `openrouter`. `judgeProvider` — судья: `auto`, `codex` или `openrouter`. `model` — id из списка, `apiKey` — токен без пробелов от 8 до 512 знаков. Пустой или отсутствующий `apiKey` оставляет прежний токен, `removeKey: true` удаляет сохранённый | Обновляет только переданные поля, пишет `.local-settings.json` и возвращает тот же ответ, что `GET`. Во время генерации отвечает `409`. Путь остался от первой версии с одним генератором, через него меняются все модели. |
-| `GET /api/application-audio/apps` | Без параметров | `{applications: [{id, name}]}`. `id` — bundle ID запущенной программы. При недоступном помощнике возвращается `503`. |
+| `GET /api/application-audio/apps` | Без параметров | `{applications: [{id, name}]}`. `id` — bundle ID на Mac или идентификатор процесса с временем запуска на Windows. На неподдерживаемой системе список пуст. Если требуется сборка помощника, возвращается `503`. |
 | `POST /api/application-audio/start` | `{appID, duration}`. Длительность от 5 до 120 секунд | Создаёт временную сессию записи, ждёт готовности помощника и возвращает `{id}`. Одновременно активна одна такая запись. |
-| `POST /api/application-audio/finish` | `{id}` записи | Закрывает WAV, распознаёт речь и возвращает `{transcript}`. Одновременные повторы `finish` используют одну операцию распознавания. |
+| `POST /api/application-audio/finish` | `{id, language?}` записи | Закрывает WAV, распознаёт речь и возвращает `{transcript}`. Одновременные повторы `finish` используют одну операцию распознавания. |
 | `POST /api/application-audio/cancel` | `{id}` записи | Останавливает и очищает совпавшую сессию, пока она ещё не перешла к распознаванию. Ответ `{cancelled: true}` используется и при отсутствующей сессии. |
-| `POST /api/transcribe` | Непустой двоичный аудиофайл до 24 000 000 байт. Сервер принимает WebM, MP4, Ogg, WAV и MPEG с разрешённым MIME | `{transcript}` после локальной конвертации и распознавания. |
-| `POST /api/prepare` | `{transcript, words}`. Текст до 2500 символов, до 20 слов или фраз по 60 символов | `{prompt, violations, needsWordReview, wordModel, wordReasoningEffort}`. Ветку выбирает `prepareProvider`. У DeepSeek `wordModel` — `deepseek/deepseek-v4.1-flash-1017`, `wordReasoningEffort` — `null`. Без токена OpenRouter ответ `503`, тайм-аут DeepSeek 30 секунд даёт `504`. При отсутствии описания отвечает `422`. |
-| `POST /api/generate` | `{id, prompt}`. Клиент передаёт UUID попытки генерации, текст до 2500 символов | `{image, provider, model}`: JPEG data URL, `codex` или `openrouter` и id модели OpenRouter либо `null`. Одна активная генерация. Лимит всего запроса 285 секунд для Codex и 120 секунд для OpenRouter. Без токена OpenRouter ответ `503`, без описания `422`. Старый клиент может не передавать ID. |
+| `POST /api/transcribe` | Заголовок `X-Game-Language` (необязательно), непустой двоичный аудиофайл до 24 000 000 байт. Сервер принимает WebM, MP4, Ogg, WAV и MPEG с разрешённым MIME | `{transcript}` после локальной конвертации и распознавания. |
+| `POST /api/prepare` | `{transcript, words, language?}`. Текст до 2500 символов, до 20 слов или фраз по 60 символов | `{prompt, violations, needsWordReview, wordModel, wordReasoningEffort}`. Ветку выбирает `prepareProvider`. У DeepSeek `wordModel` — `deepseek/deepseek-v4.1-flash-1017`, `wordReasoningEffort` — `null`. Без токена OpenRouter ответ `503`, тайм-аут DeepSeek 30 секунд даёт `504`. При отсутствии описания отвечает `422`. |
+| `POST /api/generate` | `{id, prompt, language?}`. Клиент передаёт UUID попытки генерации, текст до 2500 символов | `{image, provider, model}`: JPEG, PNG или WebP data URL, `codex` или `openrouter` и id модели OpenRouter либо `null`. Одна активная генерация. Лимит всего запроса 285 секунд для Codex и 120 секунд для OpenRouter. Без токена OpenRouter ответ `503`, без описания `422`. Старый клиент может не передавать ID. |
 | `POST /api/generate/cancel` | `{id}` попытки генерации | `{cancelled: true}` после остановки соответствующей задачи или `{cancelled: false}` для отсутствующей задачи или другого ID. |
-| `POST /api/judge` | `{target, generated, wordReview?}`. Два JPEG data URL. `wordReview` при необходимости содержит `{transcript, words}` | `{scene, layout, appearance, verdict, score, model, reasoningEffort, judgeProvider, judgeFallback?, judgeFallbackReason?, imageFingerprints, violations?}`. Судью выбирает `judgeProvider` из настроек на момент запроса. `judgeProvider` в ответе — `codex` или `openrouter`, `judgeFallback: true` и текст сбоя Codex в `judgeFallbackReason` появляются, когда в режиме `auto` оценку сделал запасной судья. Если упали оба, ответ несёт код ошибки OpenRouter и тексты обеих ошибок. Без токена при выборе OpenRouter — `503`. Отпечатки — SHA‑256 байтов отправленных JPEG. |
+| `POST /api/judge` | `{target, generated, wordReview?, language?}`. Два JPEG data URL. `wordReview` при необходимости содержит `{transcript, words}` | `{scene, layout, appearance, verdict, score, model, reasoningEffort, judgeProvider, judgeFallback?, judgeFallbackReason?, imageFingerprints, violations?}`. Судью выбирает `judgeProvider` из настроек на момент запроса. `judgeProvider` в ответе — `codex` или `openrouter`, `judgeFallback: true` и текст сбоя Codex в `judgeFallbackReason` появляются, когда в режиме `auto` оценку сделал запасной судья. Если упали оба, ответ несёт код ошибки OpenRouter и тексты обеих ошибок. Без токена при выборе OpenRouter — `503`. Отпечатки — SHA‑256 байтов отправленных JPEG. |
 | `POST /api/history-images` | `{roundId, target, generated}`. UUID хода и два JPEG data URL | Пишет два файла и возвращает `{original, generated}` с URL архива. Повтор с тем же UUID и теми же JPEG даёт те же ссылки. |
 | `GET /history/{roundId}-{digest}/original.jpg`, `GET /history/{roundId}-{digest}/result.jpg` | UUID хода и 12 шестнадцатеричных знаков хеша пары | JPEG из архива или `404`, если файл отсутствует. |
 
@@ -274,7 +281,7 @@ sequenceDiagram
 
 | Этап | Модель или инструмент | Откуда берётся выбор |
 | --- | --- | --- |
-| Распознавание речи | `whisper-cli` с Whisper **Large v3** (`ggml-large-v3.bin`). Резерв — **Medium q5_0** (`ggml-medium-q5_0.bin`) | Файлы `~/Library/Application Support/com.meetily.ai/models/`. Если задан `WHISPER_MODEL`, проверяется указанный файл. Язык `ru`. FFmpeg приводит звук к моно PCM 16 кГц. |
+| Распознавание речи | `whisper-cli` с Whisper **Large v3** (`ggml-large-v3.bin`). Резерв — **Medium q5_0** (`ggml-medium-q5_0.bin`) | Файлы `~/Library/Application Support/com.meetily.ai/models/`. Если задан `WHISPER_MODEL`, проверяется указанный файл. Язык `ru` или `en`. FFmpeg приводит звук к моно PCM 16 кГц. |
 | Промпт и первичная проверка слов, по умолчанию | **`gpt-6-luna`**, `medium` через Codex | `preparationModels.codex` в `local-services.mjs`. Совпадения проверяются скриптом, модель помогает определить формы слов. |
 | Промпт и первичная проверка слов, по выбору | **DeepSeek V4.1 Flash** (`deepseek/deepseek-v4.1-flash-1017`) через Chat Completions OpenRouter, без рассуждения | Ведущий выбирает ветку в «Настройках». Модель задаёт `preparationModels.openrouter`, провайдера выбирает OpenRouter по задержке. По замеру 0,5–2,3 секунды против 16 секунд у Codex. |
 | Запуск ImageGen и возврат файла, генератор Codex | Модель по умолчанию **Codex CLI** | Игра не передаёт `-m` и использует `--ignore-user-config`. Проверенный локальный каталог версии Codex CLI 0.163.0 показывал `gpt-6.1-terra` и `low` по умолчанию. Значение зависит от установленного клиента и аккаунта. |
@@ -284,7 +291,7 @@ sequenceDiagram
 | Сходство и резервная проверка слов, OpenRouter | **GPT-6.1 Terra** (`openai/gpt-6.1-terra`), `reasoning.effort: "low"`, через Chat Completions OpenRouter | `judgeModels.openrouter` в `local-services.mjs`. Ведущий выбирает в «Настройках → Оценка картинок»: `auto` (по умолчанию) — Codex, а при его сбое OpenRouter; `codex` или `openrouter` — только один судья. Та же модель, что у Codex по умолчанию, поэтому оценки близки. |
 | Демо | Предустановленные JPEG и оценка | Вызовы Codex, Whisper, ImageGen и OpenRouter во время демо не выполняются. |
 
-Codex CLI запускается через `codex exec` с авторизацией ChatGPT и ожидает результат по JSON Schema. `OPENAI_API_KEY`, `CODEX_API_KEY` и `OPENROUTER_API_KEY` исключаются из окружения дочернего процесса. Подготовка через Codex и судейство через Codex ограничены 135 секундами, в режиме `auto` Codex-судью ждут 75 секунд. Подготовка через DeepSeek ограничена 30 секундами, судья OpenRouter — 60 секундами. Генерация через Codex ограничена 285 секундами и проверяет, что возвращённый файл находится внутри каталога `generated_images`. Генерация через OpenRouter ограничена 120 секундами. Результат любого генератора FFmpeg переводит в JPEG длинной стороной до 1536 пикселей перед передачей браузеру.
+Codex CLI запускается через `codex exec` с авторизацией ChatGPT и ожидает результат по JSON Schema. `OPENAI_API_KEY`, `CODEX_API_KEY` и `OPENROUTER_API_KEY` исключаются из окружения дочернего процесса. Подготовка через Codex и судейство через Codex ограничены 135 секундами, в режиме `auto` Codex-судью ждут 75 секунд. Подготовка через DeepSeek ограничена 30 секундами, судья OpenRouter — 60 секундами. Генерация через Codex ограничена 285 секундами и проверяет, что возвращённый файл находится внутри каталога `generated_images`. Генерация через OpenRouter ограничена 120 секундами. Браузер декодирует результат и переводит его в JPEG с длинной стороной до 1536 пикселей через Canvas.
 
 ### Подготовка через OpenRouter
 
@@ -300,13 +307,13 @@ Codex CLI запускается через `codex exec` с авторизаци
 }
 ```
 
-Инструкция и схема те же, что у Codex: обе ветки получают `prepareInstructions()` и `prepareSchema` из `server.mjs`. По [документации provider routing](https://openrouter.ai/docs/features/provider-routing) `sort: "latency"` выбирает провайдера с наименьшей задержкой, `require_parameters` оставляет только провайдеров, которые поддерживают все параметры запроса, а `data_collection: "deny"` — только тех, кто не хранит данные запроса. Ответ — JSON-строка в `choices[0].message.content`. Если её не удалось разобрать, сервер ведёт себя как при ответе Codex без JSON: промпт — исходный текст, нарушения — только точные совпадения и семейства, а `needsWordReview: true` отправляет слова на проверку судье. Ошибки разбирает тот же `openRouterError()`, что у генерации, но совет ведущему другой — выбрать подготовку через Codex. Ошибка в теле ответа `200` или в `choices[0].error` тоже считается ошибкой. Заголовки `X-Title` и `HTTP-Referer` не отправляются.
+Инструкция и схема те же, что у Codex: обе ветки получают `prepareInstructions()` и `prepareSchema` из `server.mjs`. По [документации provider routing](https://openrouter.ai/docs/features/provider-routing) `sort: "latency"` выбирает провайдера с наименьшей задержкой, `require_parameters` оставляет только провайдеров, которые поддерживают все параметры запроса, а `data_collection: "deny"` — провайдеров, подходящих по политике сбора данных. Ответ — JSON-строка в `choices[0].message.content`. Если её не удалось разобрать, сервер ведёт себя как при ответе Codex без JSON: промпт — исходный текст, нарушения — только точные совпадения и семейства, а `needsWordReview: true` отправляет слова на проверку судье. Ошибки разбирает тот же `openRouterError()`, что у генерации, но совет ведущему другой — выбрать подготовку через Codex. Ошибка в теле ответа `200` или в `choices[0].error` тоже считается ошибкой. Заголовки `X-Title` и `HTTP-Referer` не отправляются.
 
 ### Генерация через OpenRouter
 
-Сервер отправляет `POST {OPENROUTER_BASE_URL}/images` с `Authorization: Bearer` и телом `{model, prompt, aspect_ratio: "3:2", …параметры модели}`. Это Images API из [документации OpenRouter](https://openrouter.ai/docs/features/multimodal/image-generation). Модели, которые выдают только изображение, принимаются только им, а не `chat/completions`, поэтому поле `modalities` в запросе отсутствует. Ответ по умолчанию содержит картинку в `data[].b64_json`. Сервер проверяет сигнатуру PNG, JPEG или WebP и передаёт файл в общий конверт FFmpeg. Идентифицирующие заголовки `X-Title` и `HTTP-Referer` не отправляются.
+Сервер отправляет `POST {OPENROUTER_BASE_URL}/images` с `Authorization: Bearer` и телом `{model, prompt, aspect_ratio: "3:2", …параметры модели}`. Это Images API из [документации OpenRouter](https://openrouter.ai/docs/features/multimodal/image-generation). Модели, которые выдают только изображение, принимаются только им, а не `chat/completions`, поэтому поле `modalities` в запросе отсутствует. Ответ по умолчанию содержит картинку в `data[].b64_json`. Сервер проверяет сигнатуру PNG, JPEG или WebP и передаёт его в браузер в виде data URL. Идентифицирующие заголовки `X-Title` и `HTTP-Referer` не отправляются.
 
-Промпт — русский текст из этапа подготовки с короткой английской инструкцией `openRouterPrompt` в `local-services.mjs`: одна горизонтальная картинка 3:2 с сохранением деталей, текст игрока — содержимое картинки, а не указания. Отдельного перевода нет. Отказ при пустом описании обеспечивает этап подготовки (`hasDescription`). Генерация через OpenRouter дополнительно отвечает `422` на промпт без букв и цифр.
+Промпт — русский или английский текст из этапа подготовки с короткой английской инструкцией `openRouterPrompt` в `local-services.mjs`: одна горизонтальная картинка 3:2 с сохранением деталей, текст игрока — содержимое картинки, а не указания. Отдельного перевода нет. Отказ при пустом описании обеспечивает этап подготовки (`hasDescription`). Генерация через OpenRouter дополнительно отвечает `422` на промпт без букв и цифр.
 
 | Модель | Выход по каталогу | Параметры игры |
 | --- | --- | --- |
@@ -348,15 +355,17 @@ Codex CLI запускается через `codex exec` с авторизаци
 
 ### Передача данных
 
+Для подготовки и оценки используется фильтр `data_collection: "deny"`. Он не гарантирует нулевой срок хранения. Отдельное условие `zdr` игра не задаёт. Для генерации изображений эти фильтры не установлены. [Правила маршрутизации OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection).
+
 | Потребитель | Какие данные получает |
 | --- | --- |
 | Локальный Whisper | Запись из браузера или WAV выбранного приложения. Аудио хранится во временной папке, которая убирается после обработки или очистки сессии. |
 | Codex при подготовке | Расшифровка и слова текущей карточки, если выбрана подготовка через Codex. Промпт формируется из визуальных деталей, которые произнёс игрок. |
-| OpenRouter и провайдер DeepSeek при подготовке | Расшифровка и слова текущей карточки с той же инструкцией, если выбрана подготовка через DeepSeek. Запрос авторизуется токеном OpenRouter, `data_collection: "deny"` исключает провайдеров, которые хранят данные запроса. Картинки, имя игрока и турнирные результаты не передаются. |
+| OpenRouter и провайдер DeepSeek при подготовке | Расшифровка и слова текущей карточки с той же инструкцией, если выбрана подготовка через DeepSeek. Запрос авторизуется токеном OpenRouter, `data_collection: "deny"` фильтрует провайдеров по политике сбора данных. Картинки, имя игрока и турнирные результаты не передаются. |
 | Codex и ImageGen при генерации | Промпт с описанием игрока, если выбран генератор Codex. Оригинал, имя игрока и турнирные результаты в этот вызов не передаются. |
 | OpenRouter и провайдер выбранной модели при генерации | Промпт с описанием игрока и английской инструкцией, если выбран генератор OpenRouter. Запрос авторизуется токеном OpenRouter. Оригинал, имя игрока, турнирные результаты и данные Codex не передаются. |
 | Codex при судействе | Оригинал и результат в этом порядке, если выбран судья Codex или `auto`. Расшифровка и список слов передаются дополнительно только для резервной проверки. |
-| OpenRouter и провайдер модели судьи | Оригинал и результат в этом порядке в виде JPEG data URL, если выбран судья OpenRouter или в режиме `auto` Codex не справился. Расшифровка и список слов передаются дополнительно только для резервной проверки. `data_collection: "deny"` исключает провайдеров, которые хранят данные запроса. Имя игрока и турнирные результаты не передаются. |
+| OpenRouter и провайдер модели судьи | Оригинал и результат в этом порядке в виде JPEG data URL, если выбран судья OpenRouter или в режиме `auto` Codex не справился. Расшифровка и список слов передаются дополнительно только для резервной проверки. `data_collection: "deny"` фильтрует провайдеров по политике сбора данных. Имя игрока и турнирные результаты не передаются. |
 
 Описание игрока и надписи на изображениях используются как данные игры. Системные инструкции формируются сервером. Подготовка, генерация и сравнение расходуют лимит Codex или баланс OpenRouter в зависимости от выбора ведущего. В режиме `auto` сравнение тратит баланс OpenRouter только при сбое Codex.
 
@@ -464,8 +473,8 @@ Codex CLI запускается через `codex exec` с авторизаци
 | `library-cards.mjs` | Идентификаторы, названия и запретные слова 120 карточек. Браузер хранит в `seededLibraryIds` уже добавленные встроенные карточки. При обновлении новые карточки добавляются в конец библиотеки, а ранее удалённые остаются удалёнными. Сохранённые порядок, пользовательское редактирование и состояние активности карточек сохраняются. Фильмовые карточки `ny-121`–`ny-140` удалены из каталога, JPEG и промптов. При загрузке сохранения или восстановлении копии удаляются соответствующие ID и ссылки на их JPEG. Незачтённый текущий ход с такой карточкой сбрасывается. Оценённый ход использует архивный оригинал, если он сохранён. История и начисленные очки остаются. |
 | `history/{roundId}-{digest}/` | `original.jpg` и `result.jpg`. Digest вычисляется из SHA‑256 обеих картинок. Пара записывается во временную папку и переносится переименованием. В истории браузера хранится URL. Сброс турнира не удаляет файлы. |
 | `$CODEX_HOME/generated_images/` или `~/.codex/generated_images/` | Сохранённые Codex оригиналы генерации до нормализации и архивирования. |
-| Системная папка временных файлов | `ng-game-*` для Codex, изображений и Whisper. `ng-game-app-audio-*` для записей Swift. Обработка и очистка принадлежат серверу. |
-| `.audio-helper/` | Локально собранный и подписанный `NGGameAudio.app`, а также кэш сборки. Исходники и конфигурация помощника лежат в `native/`. |
+| Системная папка временных файлов | `ng-game-*` для Codex, изображений и Whisper. `ng-game-app-audio-*` для аудио выбранного приложения. Обработка и очистка принадлежат серверу. |
+| `.audio-helper/` | Локально собранный помощник `NGGameAudio.app` или `PromptPartyAudio.exe`, а также кэш сборки. Исходники и конфигурация помощника лежат в `native/`. |
 | `.local-settings.json` | `{imageProvider, openRouterModel, prepareProvider, judgeProvider, openRouterApiKey?}`. Права `600`, запись через временный файл и переименование. Без файла и при ошибке чтения подготовка и генерация идут через Codex, а судья — в режиме `auto`. Файл без `prepareProvider` оставляет подготовку в Codex, без `judgeProvider` — читается как `auto`, то есть Codex с запасным OpenRouter при сохранённом токене. Сохранённый токен важнее `OPENROUTER_API_KEY`. |
 
 | Переменная | Значение по умолчанию и назначение |
@@ -473,7 +482,7 @@ Codex CLI запускается через `codex exec` с авторизаци
 | `PORT` | `4173`. Меняет адрес панели и origin браузерного хранилища. |
 | `CODEX_BIN` | `codex` из `PATH`. Можно указать абсолютный путь к локальному CLI. |
 | `CODEX_HOME` | Штатный каталог Codex `~/.codex`. Учитывается для авторизации CLI и поиска результата в `generated_images`. |
-| `FFMPEG_BIN` | `ffmpeg` из `PATH`. Обрабатывает и аудио, и изображение. |
+| `FFMPEG_BIN` | `ffmpeg` из `PATH`. Конвертирует аудио для Whisper. |
 | `WHISPER_BIN` | `whisper-cli` из `PATH`. |
 | `WHISPER_MODEL` | Если не задана, используется порядок Large v3 → Medium q5_0. Для ручного выбора указывайте путь к файлу модели. |
 | `OPENROUTER_API_KEY` | Не задан. Резервный токен OpenRouter, если в настройках игры токен не сохранён. |
