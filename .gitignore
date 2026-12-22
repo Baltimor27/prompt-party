@@ -3,3 +3,12 @@
 /.audio-helper/
 /.local-settings.json*
 .DS_Store
+.env.*
+ng-igra-backup-*.json
+*.wav
+*.webm
+*.m4a
+*.log
+*.zip
+ng-igra-itogi-*.csv
+ng-igra-itogi-*.png
